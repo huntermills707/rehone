@@ -180,7 +180,7 @@ the system SHALL warn once that the draws restart at each checkpoint, so the
 result differs from uninterrupted training.
 
 #### Scenario: Sampling in chunks
-- **WHEN** a LightGBM model with row sampling, column sampling, extra trees, GOSS or DART is trained in three chunks
+- **WHEN** a LightGBM model with row sampling, column sampling, extra trees, GOSS, DART or quantized gradients with random rounding is trained in three chunks
 - **THEN** exactly one warning is given
 
 #### Scenario: Nothing to warn about

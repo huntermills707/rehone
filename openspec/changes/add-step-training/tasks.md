@@ -15,11 +15,11 @@
 
 ## 3. LightGBM and XGBoost
 
-- [ ] 3.1 Detect XGBoost, with a default length of 100 and random forests excluded. Verify with tests: three chunks match one fit, the default model trains 100 trees, 500 trees with `max_iter=300` trains 300 with pruning on and off, `early_stopping_rounds` is refused, and an `XGBRFClassifier` gets a plain `fit`
-- [ ] 3.2 Add the LightGBM adapter in `_lightgbm.py` (D5). Verify with tests: three chunks match one fit, every length alias is honoured, both early-stopping aliases are refused, `rf` mode gets a plain `fit`, and a stub shaped like CatBoost is not detected
-- [ ] 3.3 Add the LightGBM warning. Verify with tests that each random setting in the spec gives exactly one warning, that no sampling, `subsample` alone and a single chunk give none, and that a sampled, seeded model trained twice with the same checkpoints gives the same predictions
-- [ ] 3.4 Test checkpoints of both libraries with the `accuracy`, `roc_auc_ovr` and `neg_log_loss` scorers, on their own and in a pipeline. Verify that these tests pass
-- [ ] 3.5 Document the LightGBM difference and the `Resume` one-liner in the README, and list `check_steps` as the way to try it. Verify that the `Resume` example runs in a test
+- [x] 3.1 Detect XGBoost, with a default length of 100 and random forests excluded. Verify with tests: three chunks match one fit, the default model trains 100 trees, 500 trees with `max_iter=300` trains 300 with pruning on and off, `early_stopping_rounds` is refused, and an `XGBRFClassifier` gets a plain `fit`
+- [x] 3.2 Add the LightGBM adapter in `_lightgbm.py` (D5). Verify with tests: three chunks match one fit, every length alias is honoured, both early-stopping aliases are refused, `rf` mode gets a plain `fit`, and a stub shaped like CatBoost is not detected
+- [x] 3.3 Add the LightGBM warning. Verify with tests that each random setting in the spec gives exactly one warning, that no sampling, `subsample` alone and a single chunk give none, and that a sampled, seeded model trained twice with the same checkpoints gives the same predictions
+- [x] 3.4 Test checkpoints of both libraries with the `accuracy`, `roc_auc_ovr` and `neg_log_loss` scorers, on their own and in a pipeline. Verify that these tests pass
+- [x] 3.5 Document the LightGBM difference and the `Resume` one-liner in the README, and list `check_steps` as the way to try it. Verify that the `Resume` example runs in a test
 
 ## 4. Adapter check
 

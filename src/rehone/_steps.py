@@ -129,6 +129,17 @@ def detect(model):
     # With `max_epochs`, as in skorch, one call trains many epochs
     if hasattr(model, "partial_fit") and "max_epochs" not in params:
         return PartialFit()
+    arguments = inspect.signature(model.fit).parameters
+    # CatBoost has `init_model` too, but not `min_split_gain`
+    if "init_model" in arguments and "min_split_gain" in params:
+        from rehone._lightgbm import LightGBM, is_random_forest
+
+        return None if is_random_forest(params) else LightGBM()
+    # XGBoost's random forests train all their trees in one step
+    if ("xgb_model" in arguments and "n_estimators" in params
+            and not any(c.__name__.startswith("XGBRF")
+                        for c in type(model).__mro__)):
+        return Resume("n_estimators", "xgb_model", default_length=100)
     return None
 
 

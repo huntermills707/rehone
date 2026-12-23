@@ -113,7 +113,8 @@ It lives in `_lightgbm.py`, imports nothing from LightGBM, and adds three things
   size, so they cannot disagree.
 - **The warning**, only when more than one chunk will run. It triggers on row
   sampling with a frequency, column sampling per tree or node, `extra_trees`,
-  GOSS and DART, including their common aliases.
+  GOSS, DART and `use_quantized_grad` (which rounds at random unless
+  `stochastic_rounding=False`; found while building), including their common aliases.
 - **One more early-stopping name**, `n_iter_no_change`, which LightGBM accepts
   as an alias.
 
