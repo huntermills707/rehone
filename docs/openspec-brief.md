@@ -124,6 +124,9 @@ was close (0.849 and 0.848).
 
 ## Open questions
 
+Possible improvements are in [backlog.md](backlog.md). When a change touches the
+`partial_fit` adapter or detection, try the multi-output item there.
+
 For later changes:
 
 - Do Ray and MLflow support every Python version from 3.11 on? (Change 2.)

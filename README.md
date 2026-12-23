@@ -18,9 +18,17 @@ is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
 
 To stop a poor model early, rehone trains it in chunks and scores it in between.
 Models with `partial_fit`, LightGBM and XGBoost are recognised automatically.
-Anything else gets one plain `fit` and is never stopped early. So do classifiers
-that `partial_fit` can't handle (those with `class_weight="balanced"` or several
-output columns) and, for now, skorch models.
+Anything else gets one plain `fit` and is never stopped early, with a warning.
+
+**Not stopped early yet**, although the model has `partial_fit`:
+
+- `SGDClassifier` and `Perceptron` with `class_weight="balanced"`, which sklearn's
+  `partial_fit` refuses. Pass the weights as a dict instead; sklearn's
+  `compute_class_weight` gives them. LightGBM is not affected.
+- Classifiers with several output columns. Ordinary multiclass works.
+- skorch models.
+
+See the [backlog](docs/backlog.md) for what could change.
 
 **Another library** takes one line, if its `fit` can continue from an earlier
 model. Name the parameter for how many steps to train, and the `fit` argument
