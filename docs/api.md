@@ -125,6 +125,22 @@ full_length(model)                          # int, or None
 fit_to(model, previous, done, step, X, y)   # a model trained to `step` in total
 ```
 
+CatBoost needs one, because it refuses the change `Resume` makes to a fitted
+model. Set `learning_rate`: CatBoost otherwise picks it from the number of
+iterations, so each chunk would use a different one. A checkpoint's `iterations`
+is that of its last chunk, so refit from the original model, not from a clone of
+a checkpoint.
+
+```python
+class CatBoostSteps:
+    def full_length(self, model):
+        return model.get_params().get("iterations", 1000)
+
+    def fit_to(self, model, previous, done, step, X, y):
+        chunk = clone(model).set_params(iterations=step - done)
+        return chunk.fit(X, y, init_model=previous)
+```
+
 ## Examples
 
 Imports of models and `optuna.distributions` are left out.

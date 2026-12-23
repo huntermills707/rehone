@@ -7,7 +7,9 @@ from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import NotFittedError
 from sklearn.linear_model import SGDClassifier
+from sklearn.multioutput import MultiOutputClassifier
 from sklearn.naive_bayes import GaussianNB
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.utils.validation import check_is_fitted
@@ -186,6 +188,7 @@ def test_random_forest_gets_a_plain_fit(three_classes):
     assert len(caught) == 1
     assert len(point.estimator.estimators_) == 20
     assert (point.step, point.complete) == (None, True)
+    assert not hasattr(model, "estimators_")
     run(model, three_classes, enable_pruning=False)  # no warning
 
 
@@ -193,6 +196,30 @@ def test_partial_fit_that_trains_many_epochs_is_not_used(regression):
     with pytest.warns(StepTrainingWarning, match="ManyEpochs"):
         point, = run(ManyEpochs(), regression)
     assert point.estimator.fitted_with_ == "fit"
+
+
+def test_balanced_class_weight_gets_a_plain_fit(three_classes):
+    model = SGDClassifier(class_weight="balanced", random_state=0)
+    with pytest.warns(StepTrainingWarning, match="SGDClassifier"):
+        point, = run(model, three_classes)
+    assert_array_equal(point.estimator.coef_,
+                       clone(model).fit(*three_classes).coef_)
+
+
+@pytest.mark.parametrize("model", [
+    MultiOutputClassifier(SGDClassifier(random_state=0)),
+    MLPClassifier((5,), max_iter=300, tol=0.1, random_state=0),
+])
+def test_classifier_with_several_outputs_gets_a_plain_fit(model,
+                                                          three_classes):
+    X, y = three_classes
+    y = np.column_stack([y == 0, y == 1, y == 2]).astype(int)
+    with pytest.warns(StepTrainingWarning, match="can't train in steps"):
+        point, = run(model, (X, y))
+    assert point.step is None
+    assert point.estimator.predict(X).shape == y.shape
+    with pytest.raises(ValueError, match="no adapter to check"):
+        rehone.check_steps(model, X, y)
 
 
 # Early stopping
@@ -222,6 +249,17 @@ def test_early_stopping_is_kept_by_a_plain_fit(three_classes):
 
 def test_own_adapter_may_stop_early(regression):
     run(MadeUpBooster(early_stopping=5), regression, steps=OwnAdapter(5))
+
+
+def test_own_adapter_cannot_change_the_callers_model(regression):
+    class Careless(OwnAdapter):
+        def fit_to(self, model, previous, done, step, X, y):
+            return model.set_params(rounds=step - done).fit(X, y, previous)
+
+    model = MadeUpBooster(60)
+    run(model, regression, steps=Careless(60), checkpoints=(10,))
+    assert model.rounds == 60
+    assert not hasattr(model, "trees_")
 
 
 # Pipelines

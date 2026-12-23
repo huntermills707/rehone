@@ -13,7 +13,7 @@ from rehone._steps import (
     train_steps,
 )
 
-TOLERANCE = 1e-5  # relative to the largest prediction
+TOLERANCE = 1e-5  # relative to the range of the predictions
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,8 @@ def check_steps(estimator, X, y, steps=None, max_iter=30, count=None):
 
     Both models are trained on, and then predict, the rows of ``X``. A
     difference is reported, not raised: some models, such as LightGBM with row
-    sampling, legitimately differ.
+    sampling, legitimately differ. Set ``random_state`` on every stage that
+    draws at random, or the two runs differ for that reason alone.
 
     Parameters
     ----------
@@ -59,7 +60,7 @@ def check_steps(estimator, X, y, steps=None, max_iter=30, count=None):
                     count=lambda model: model.booster_.num_trees())
     """
     model = last_stage(estimator)
-    adapter = detect(model) if steps is None else steps
+    adapter = detect(model, y) if steps is None else steps
     if adapter is None:
         raise ValueError(f"{type(model).__name__} can't train in steps, so "
                          "there is no adapter to check. Pass `steps`")
@@ -80,7 +81,7 @@ def check_steps(estimator, X, y, steps=None, max_iter=30, count=None):
     chunked, whole = (_predict(fitted, X) for fitted in models)
     if np.issubdtype(whole.dtype, np.number):
         gap = float(np.max(np.abs(chunked - whole)))
-        match = gap <= TOLERANCE * float(np.max(np.abs(whole)))
+        match = gap <= TOLERANCE * float(np.ptp(whole))
     else:  # labels
         gap = float(np.any(chunked != whole))
         match = gap == 0

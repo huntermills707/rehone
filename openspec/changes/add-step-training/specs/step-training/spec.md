@@ -102,6 +102,10 @@ plain `fit`. LightGBM and XGBoost SHALL be recognised without importing them.
 - **WHEN** a model has `partial_fit` and a `max_epochs` parameter, as skorch models do
 - **THEN** `partial_fit` is not used automatically, and the model gets a plain `fit`
 
+#### Scenario: Classifier that partial_fit cannot handle
+- **WHEN** a classifier with `partial_fit` has `class_weight="balanced"`, or `y` has several columns
+- **THEN** `partial_fit` is not used automatically, and the model gets a plain `fit`
+
 ### Requirement: Naming how a library continues
 A user SHALL be able to support a library by naming two things: the parameter
 for how many steps to train, and the `fit` argument that takes the earlier

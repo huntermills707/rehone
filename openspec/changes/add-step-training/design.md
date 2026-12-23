@@ -88,7 +88,7 @@ In order: `steps=`, then `partial_fit`, then the known `fit` arguments, then non
 
 | Model | Recognised by | Except |
 |---|---|---|
-| `partial_fit` | The method | A `max_epochs` parameter, as in skorch: one call trains many epochs |
+| `partial_fit` | The method | A `max_epochs` parameter, as in skorch: one call trains many epochs. `class_weight="balanced"`, which sklearn's `partial_fit` refuses. A classifier with several output columns, whose classes sklearn's models expect in different forms |
 | LightGBM | `init_model` in `fit` and a `min_split_gain` parameter | `rf` mode |
 | XGBoost | `xgb_model` in `fit` and an `n_estimators` parameter | A class named `XGBRF...` in its ancestry |
 
@@ -165,7 +165,7 @@ separate processes.
 in three chunks and once in a single `fit_to`, on the same rows. It returns
 `predictions_match`, `largest_gap` and `steps_match`. It compares
 `predict_proba` where there is one, else `decision_function`, else `predict`,
-with a small tolerance.
+with a small tolerance relative to the range of the predictions.
 
 `count` is an optional function from a fitted model to its number of steps, such
 as `lambda m: m.booster_.num_trees()`. Without it, `steps_match` is `None`: the

@@ -121,13 +121,18 @@ def last_stage(estimator):
     return estimator
 
 
-def detect(model):
+def detect(model, y):
     """The built-in adapter for ``model``, or None. Imports no model library."""
     if not hasattr(model, "fit"):  # a pipeline ending in "passthrough"
         return None
     params = model.get_params()
-    # With `max_epochs`, as in skorch, one call trains many epochs
-    if hasattr(model, "partial_fit") and "max_epochs" not in params:
+    # With `max_epochs`, as in skorch, one call trains many epochs. sklearn's
+    # `partial_fit` refuses "balanced", and its classifiers disagree on how to
+    # name the classes of several outputs.
+    if (hasattr(model, "partial_fit") and "max_epochs" not in params
+            and params.get("class_weight") != "balanced"
+            and not (is_classifier(model) and np.ndim(y) == 2
+                     and np.shape(y)[1] > 1)):
         return PartialFit()
     arguments = inspect.signature(model.fit).parameters
     # CatBoost has `init_model` too, but not `min_split_gain`
@@ -188,7 +193,7 @@ def train_steps(estimator, X, y, *, max_iter, checkpoints=(), steps=None,
 
     model = last_stage(estimator)
     name = type(model).__name__
-    adapter = detect(model) if steps is None else steps
+    adapter = detect(model, y) if steps is None else steps
     if isinstance(adapter, PartialFit) and not enable_pruning:
         adapter = None
     if adapter is None:
@@ -207,7 +212,7 @@ def train_steps(estimator, X, y, *, max_iter, checkpoints=(), steps=None,
         message = adapter._chunk_warning(model)
         if message:
             _warn(message)
-    return _train_in_steps(estimator, model, adapter, stops, X, y)
+    return _train_in_steps(estimator, clone(model), adapter, stops, X, y)
 
 
 def _warn(message):

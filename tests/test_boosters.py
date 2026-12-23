@@ -137,7 +137,7 @@ def test_catboost_is_not_taken_for_lightgbm():
         def fit(self, X, y, init_model=None):
             return self
 
-    assert detect(CatBoostLike()) is None
+    assert detect(CatBoostLike(), None) is None
 
 
 @pytest.mark.parametrize("params", [

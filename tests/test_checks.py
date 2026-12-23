@@ -3,7 +3,7 @@ import warnings
 from pathlib import Path
 
 import pytest
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import GradientBoostingRegressor, RandomForestClassifier
 from sklearn.linear_model import Perceptron, SGDClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -41,6 +41,24 @@ def test_correct_adapter(regression):
     assert result.predictions_match and result.steps_match
     assert result.largest_gap < 1e-9
     assert MadeUpBooster.log == [10, 10, 10, 30]
+
+
+@pytest.mark.parametrize("offset", [0, 1e8])
+def test_verdict_does_not_depend_on_the_targets_offset(regression, offset):
+    class ForgetfulFromTheMean(Forgetful):
+        def full_length(self, model):
+            return 30
+
+        def fit_to(self, model, previous, done, step, X, y):
+            return GradientBoostingRegressor(n_estimators=step - done,
+                                             random_state=0).fit(X, y)
+
+    X, y = regression
+    result = check_steps(MadeUpBooster(), X, y + offset, steps=MADE_UP)
+    assert result.predictions_match
+    result = check_steps(MadeUpBooster(), X, y + offset,
+                         steps=ForgetfulFromTheMean())
+    assert not result.predictions_match
 
 
 def test_adapter_that_does_not_continue(regression):
