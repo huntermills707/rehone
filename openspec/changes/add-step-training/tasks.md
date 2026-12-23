@@ -2,7 +2,7 @@
 
 ## 1. Package skeleton
 
-- [ ] 1.1 Add `pyproject.toml` (hatchling, MIT, Python >=3.11, `scikit-learn>=1.6`, `numpy`; pytest in the `dev` group, LightGBM, XGBoost and imbalanced-learn in a separate `integrations` group) and an empty `src/rehone` package. Verify that `uv build` succeeds and `import rehone` works from the built wheel on 3.11 and 3.14
+- [x] 1.1 Add `pyproject.toml` (hatchling, MIT, Python >=3.11, `scikit-learn>=1.6`, `numpy`; pytest in the `dev` group, LightGBM, XGBoost and imbalanced-learn in a separate `integrations` group) and an empty `src/rehone` package. Verify that `uv build` succeeds and `import rehone` works from the built wheel on 3.11 and 3.14
 
 ## 2. Core training
 

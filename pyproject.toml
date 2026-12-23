@@ -1,0 +1,28 @@
+[project]
+name = "rehone"
+version = "0.1.0.dev0"
+description = "Repeated hyperparameter search for models that are retrained as their data changes"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scikit-learn>=1.6",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+# Libraries the tests train but the package never imports.
+integrations = [
+    "imbalanced-learn",
+    "lightgbm",
+    "xgboost",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
