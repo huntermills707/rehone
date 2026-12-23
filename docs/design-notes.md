@@ -111,7 +111,7 @@ refitted at that length. To tune the length, search over it. Today the refit use
 
 | Estimator | How it trains in steps |
 |---|---|
-| Has `partial_fit` | One pass at a time, automatic. With pruning off, its own `fit` |
+| Has `partial_fit` | One pass at a time, automatic, with a few exceptions (rule 3 of the brief). With pruning off, its own `fit` |
 | Neural nets (skorch, others) | A small `steps` hook, one epoch at a time |
 | LightGBM, XGBoost | In chunks between pruning checkpoints, automatic (below) |
 | A library we don't know | One line naming how it continues (below) |

@@ -127,7 +127,8 @@ fit_to(model, previous, done, step, X, y)   # a model trained to `step` in total
 
 CatBoost needs one, because it refuses the change `Resume` makes to a fitted
 model. Set `learning_rate`: CatBoost otherwise picks it from the number of
-iterations, so each chunk would use a different one. A checkpoint's `iterations`
+iterations, so each chunk would use a different one. Set the length as
+`iterations`, not through another name such as `n_estimators`. A checkpoint's `iterations`
 is that of its last chunk, so refit from the original model, not from a clone of
 a checkpoint.
 

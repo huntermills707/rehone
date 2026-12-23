@@ -73,7 +73,8 @@ stage caching, pruning a middle pipeline stage.
    `fit`, as configured, and their length is reported as unknown.
 3. **Choosing how to train**, first match wins: explicit `steps=`,
    `partial_fit`, a known `fit` argument (`init_model`, `xgb_model`), plain
-   `fit`.
+   `fit`. `partial_fit` is skipped for models with `max_epochs`, and for
+   classifiers with `class_weight="balanced"` or several output columns.
 4. **Every checkpoint is a real fitted estimator** that any sklearn scorer
    accepts. The caller supplies the checkpoints and can stop between them.
 5. **A model that can't train in steps** gets one plain `fit` and one warning

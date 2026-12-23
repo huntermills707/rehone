@@ -19,8 +19,8 @@ is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
 To stop a poor model early, rehone trains it in chunks and scores it in between.
 Models with `partial_fit`, LightGBM and XGBoost are recognised automatically.
 Anything else gets one plain `fit` and is never stopped early. So do classifiers
-that `partial_fit` can't handle: those with `class_weight="balanced"` or several
-output columns.
+that `partial_fit` can't handle (those with `class_weight="balanced"` or several
+output columns) and, for now, skorch models.
 
 **Another library** takes one line, if its `fit` can continue from an earlier
 model. Name the parameter for how many steps to train, and the `fit` argument
