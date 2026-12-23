@@ -1,9 +1,10 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Paste this to begin:
+Input for planning rehone in a new session. Change 1 is built. Paste this to
+begin the next one:
 
 > Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
-> questions for change 1 with me, then propose change 1 only. Don't write code.
+> questions for change 2 with me, then propose change 2 only. Don't write code.
 
 ## What we are building
 
@@ -26,6 +27,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 - The core imports no model library. No TensorFlow; Keras only on torch or JAX.
 - Parameter names follow the library they mirror (`max_iter`,
   `enable_pruning`). Document clashes instead of renaming.
+- Python 3.11 and later.
 - Pruning is in the core from the start, one switch, on by default.
 - CPU by default. A GPU is an explicit resource request passed to Ray.
 - Parent sessions are named explicitly, never discovered silently.
@@ -66,21 +68,28 @@ stage caching, pruning a middle pipeline stage.
    - 500 trees, `max_iter=300`: trains 300, counts as fully trained, warns once.
    - `partial_fit` model: `max_iter` passes.
 2. **Same length however it trains.** Pruning on or off, trial or refit, the
-   length is the same. The length actually trained is reported.
+   length is the same. The length actually trained is reported. **Except**
+   models detected through `partial_fit`: with pruning off they use their own
+   `fit`, as configured, and their length is reported as unknown.
 3. **Choosing how to train**, first match wins: explicit `steps=`,
    `partial_fit`, a known `fit` argument (`init_model`, `xgb_model`), plain
    `fit`.
 4. **Every checkpoint is a real fitted estimator** that any sklearn scorer
    accepts. The caller supplies the checkpoints and can stop between them.
 5. **A model that can't train in steps** gets one plain `fit` and one warning
-   that pruning is disabled. It is not an error.
-6. **LightGBM with row or column sampling** warns once: its random draws restart
+   that pruning is disabled. It is not an error. `max_iter` doesn't apply to it,
+   and its length is reported as unknown.
+6. **LightGBM that draws at random** (row or column sampling, extra trees, GOSS,
+   DART, quantized gradients) warns once: its random draws restart
    at each checkpoint, so the result differs from uninterrupted training. The
    refit uses the same checkpoints as the trial.
 7. **Pipelines:** earlier stages are fitted once per trial, on training rows
    only; the last stage trains in steps.
 8. **Adapter check:** trains in chunks and in one `fit`, and reports whether
    the number of steps and the predictions agree.
+9. **A model's own early stopping** is an error, raised before training, when the
+   model trains through a built-in adapter or `Resume`: pruning and `max_iter`
+   control length. A plain `fit` keeps it.
 
 ### Known traps
 
@@ -90,12 +99,13 @@ stage caching, pruning a middle pipeline stage.
   (`num_iterations`, `max_iter`, ...) that override `n_estimators`. See
   `ITER_COUNT_ALIASES` in the template's `stepwise.py`.
 - A model configured with its own early stopping can finish short of full
-  length, and restarts its patience in every chunk.
+  length, and restarts its patience in every chunk. Hence rule 9.
 - `partial_fit` classifiers need every class label on the first call.
 - `max_iter` means total steps in some libraries and "this many more" in
   others. The adapter translates; the core never reads a model's `max_iter`.
 - skorch's `partial_fit` trains `max_epochs` epochs per call, so automatic
-  `partial_fit` would overtrain it. Refuse or warn until change 5.
+  `partial_fit` would overtrain it. Until change 5 it gets a plain `fit` and the
+  warning from rule 5.
 
 ### Evidence
 
@@ -113,17 +123,9 @@ was close (0.849 and 0.848).
 
 ## Open questions
 
-**For change 1**
+For later changes:
 
-| Question | Suggested answer |
-|---|---|
-| What does a model's own early stopping do? | Raise a clear error: pruning and `max_iter` control length |
-| Is the `partial_fit` length `max_iter` even with pruning off? | Yes, by rule 2 |
-| LightGBM warning: where, if the core knows no library? | In a small built-in LightGBM adapter |
-| Which Python versions? | 3.11 and later, if Ray and MLflow allow it |
-
-**For later changes**
-
+- Do Ray and MLflow support every Python version from 3.11 on? (Change 2.)
 - Is `best_estimator_` refitted on training rows only, or training plus
   validation? (Check what the template does and why.)
 - Which checkpoints: ASHA's rungs from `grace_period` and `reduction_factor`?

@@ -70,8 +70,8 @@ For scale: the template's `src` holds about 4,300 lines of code without comments
 docstrings. Seeds and space are about 370 of them, promotion about 450. A
 first version might be 1,000 to 2,000 lines (a guess).
 
-Before publishing: support more than Python 3.13 and one Ray minor version,
-and make LightGBM optional.
+**Decided:** Python 3.11 and later; no model library is a dependency. Before
+publishing, also support more than one Ray minor version.
 
 ## API
 
@@ -106,19 +106,18 @@ slow. Anyone worried that pruning is unfair to low learning rates turns it off
 for the whole search.
 
 **Decided:** pruning discards trials; it never shortens a model. 100 trees means
-100, unless `max_iter` is lower (below). (**Proposed** for epochs and passes
-too.) A surviving trial trains to its full length, is scored there, and is
+100, unless `max_iter` is lower (below). A surviving trial trains to its full length, is scored there, and is
 refitted at that length. To tune the length, search over it. Today the refit uses the best step instead.
 
 | Estimator | How it trains in steps |
 |---|---|
-| Has `partial_fit` | One pass at a time, automatic |
+| Has `partial_fit` | One pass at a time, automatic. With pruning off, its own `fit` |
 | Neural nets (skorch, others) | A small `steps` hook, one epoch at a time |
 | LightGBM, XGBoost | In chunks between pruning checkpoints, automatic (below) |
 | A library we don't know | One line naming how it continues (below) |
 | Anything else | It doesn't: trained once, never pruned |
 
-**Boosted trees in chunks (proposed).** A scorer needs a fitted estimator, but
+**Boosted trees in chunks (decided, built).** A scorer needs a fitted estimator, but
 in the middle of a boosted `fit` only the raw booster exists; the template has
 about 130 lines of view classes to imitate one. Continuing from a real model at
 each checkpoint (`init_model` / `xgb_model`) needs none. One 11-line hook for
@@ -126,6 +125,7 @@ both libraries, on 4,000 rows:
 
 - XGBoost, and LightGBM without sampling: same predictions as one full `fit`.
 - LightGBM with row and column sampling: a different random draw, close scores.
+  The same goes for extra trees, GOSS, DART and quantized gradients.
   XGBoost with sampling was unaffected.
 - 17 to 35% more training time. With pruning off, use one plain `fit`.
 
@@ -140,8 +140,13 @@ core knows no library's parameters. The refit goes through the same chunks, so
 the final model is trained the way its trial was.
 
 **Decided:** a model that can't train in steps is trained with a plain `fit`,
-never pruned, with one warning per search that pruning is disabled. Today this
-is an error.
+never pruned, with one warning per search that pruning is disabled. `max_iter`
+doesn't apply to it: it trains as configured, and its length is reported as
+unknown. In the template this is an error.
+
+**Decided:** a model's own early stopping is an error when the model trains
+through a built-in adapter or `Resume`, because pruning and `max_iter` control
+length. A plain `fit` keeps it.
 
 **Decided:** support models whose `fit` can continue from an earlier model.
 Known ones are recognised by their parameters, without importing the library. A
@@ -180,23 +185,29 @@ First version:
 |---|---|---|
 | LightGBM | `init_model` | Identical predictions |
 | XGBoost | `xgb_model` | Identical predictions |
-| Any with `partial_fit` | `partial_fit` | Not tested here |
+| Any with `partial_fit` | `partial_fit` | Same passes, same model |
 
 **Decided: `max_iter` helps define "fully trained".** Setting `max_iter=300`
 asks for at most 300 steps, so a model configured for 500 is fully trained at
 300 and can be a challenger. Full length is the smaller of the model's own
-length and `max_iter`; without a length of its own, it is `max_iter`.
+length and `max_iter`; without a length of its own, it is `max_iter`. This covers
+models trained in steps or through an adapter, not those that get a plain `fit`.
 
-**Proposed**, to keep that consistent:
+To keep that consistent:
 
-- The refit and the challenger use the same full length as the trial.
-- It applies with pruning off too, so the switch never changes model size.
-- Record the length actually trained, not only the configured 500.
-- Warn once when a configured or searched length can exceed `max_iter`. In a
-  search over 100 to 500 trees, everything above 300 is the same model.
+- **Decided:** it applies with pruning off too, so the switch doesn't change
+  model size. The exception is a model detected through `partial_fit`, which uses
+  its own `fit` with pruning off.
+- **Decided:** training reports the length actually trained, and warns when
+  `max_iter` shortens a model.
+- **Proposed:** the refit and the challenger use the same full length as the
+  trial.
+- **Proposed:** record the length actually trained, not only the configured 500,
+  and warn once when a searched length can exceed `max_iter`. In a search over
+  100 to 500 trees, everything above 300 is the same model.
 
-An explicit `steps` always wins over detection. **Proposed:** a conformance
-check users can run on their adapter: chunks against one `fit`, as above.
+An explicit `steps` always wins over detection. **Decided:** `check_steps` lets
+users check their adapter: chunks against one `fit`, as above.
 
 The core never imports a model library. GPUs are a resource request passed to
 Ray, and the user's estimator or hook places its own model.

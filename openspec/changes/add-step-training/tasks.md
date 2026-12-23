@@ -27,6 +27,6 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run the full test suite on Python 3.11 and 3.14 with the `integrations` group, and on 3.11 without it and with the lowest allowed scikit-learn. Use a separate environment for each so they can run at the same time. Verify that all three pass, and that in the third none of those libraries can be imported
-- [ ] 5.2 Count the lines of `_steps.py` and `_lightgbm.py` without comments, docstrings and blank lines, and report the number. If it is well past 200, stop and discuss before going on
-- [ ] 5.3 Update `docs/openspec-brief.md` and `docs/design-notes.md` with the decisions in proposal.md: rule 2 narrowed for `partial_fit`, `max_iter` and plain `fit`, early stopping, and Python versions. Verify that the change 1 open questions are gone, that nothing left contradicts the spec, and that `docs/api.md` matches the signatures as built
+- [x] 5.1 Run the full test suite on Python 3.11 and 3.14 with the `integrations` group, and on 3.11 without it and with the lowest allowed scikit-learn. Use a separate environment for each so they can run at the same time. Verify that all three pass, and that in the third none of those libraries can be imported
+- [x] 5.2 Count the lines of `_steps.py` and `_lightgbm.py` without comments, docstrings and blank lines, and report the number. If it is well past 200, stop and discuss before going on
+- [x] 5.3 Update `docs/openspec-brief.md` and `docs/design-notes.md` with the decisions in proposal.md: rule 2 narrowed for `partial_fit`, `max_iter` and plain `fit`, early stopping, and Python versions. Verify that the change 1 open questions are gone, that nothing left contradicts the spec, and that `docs/api.md` matches the signatures as built
