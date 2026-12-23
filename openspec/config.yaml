@@ -1,0 +1,18 @@
+schema: spec-driven
+
+context: |
+  rehone is a small public Python package for repeated hyperparameter search.
+  Read docs/openspec-brief.md for constraints and the order of changes, and
+  docs/design-notes.md for the reasoning. docs/api.md is the agreed public API:
+  follow it, or update it first. Items marked Decided there are settled;
+  Proposed and Open items need the user's agreement.
+  The reference implementation is ../small_ml_hpo (package hpo_template). Port
+  only what a change needs.
+  Staying small is a requirement: prefer leaving a feature out.
+  The core must not import a model library. No TensorFlow.
+
+rules:
+  proposal:
+    - State what is out of scope
+  design:
+    - Say what was left out of the reference implementation, and why

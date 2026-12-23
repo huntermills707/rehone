@@ -1,0 +1,138 @@
+# OpenSpec brief
+
+Input for planning rehone in a new session. Paste this to begin:
+
+> Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
+> questions for change 1 with me, then propose change 1 only. Don't write code.
+
+## What we are building
+
+A small public Python package for repeated hyperparameter search on changing
+data. Sessions run `fresh`, `warm` (start from earlier configs, then search) or
+`greedy` (retrain earlier configs only). **The minimum promise is faster
+retraining, not better models:** a first benchmark found no accuracy gain, but
+about a third fewer boosting rounds for `warm` and half for `greedy`.
+
+The reference is `../small_ml_hpo` (package `hpo_template`). Read it for
+behaviour and tests; port only what a change needs. It has about 4,300 lines of
+code and 32 constructor parameters. Avoiding that growth is a goal.
+
+## Fixed constraints
+
+- sklearn-style interface: `fit(X, y)`, `best_params_`, `best_estimator_`,
+  `cv_results_`, sklearn scorers, `model__param` names, pipelines.
+- Ray Tune, Optuna and MLflow are required. Artifacts can live on S3-style
+  storage.
+- The core imports no model library. No TensorFlow; Keras only on torch or JAX.
+- Parameter names follow the library they mirror (`max_iter`,
+  `enable_pruning`). Document clashes instead of renaming.
+- Pruning is in the core from the start, one switch, on by default.
+- CPU by default. A GPU is an explicit resource request passed to Ray.
+- Parent sessions are named explicitly, never discovered silently.
+- No model registry writes and no promotion.
+
+## Changes, in order
+
+| # | Change | Result |
+|---|---|---|
+| 1 | `add-step-training` | Any estimator trains to its full length, in steps where it can. No Ray, Optuna or MLflow yet |
+| 2 | `add-fresh-search` | `HoldoutSearch` on Ray and Optuna, with pruning, recorded in MLflow |
+| 3 | `add-warm-and-greedy` | Parents, seed ranking, space compatibility, `find_sessions` |
+| 3b | `add-cv-search` | `CVSearch`, without pruning, in all three modes |
+| 4 | `add-challenger` | `challenger()` compares against an incumbent and returns the result |
+| 5 | `add-epoch-training` | skorch hook, GPU check |
+| 6 | `add-benchmark` | Run before the first release; "retrain the last config" is the baseline to beat |
+
+The public API these changes build towards is in [api.md](api.md).
+
+## Change 1: `add-step-training`
+
+**Why first:** pruning needs a score partway through training, and the template
+paid for that with about 130 lines of classes imitating fitted models. If this
+stays small, so does everything built on it.
+
+**In scope:** package skeleton, detection, `Resume`, `partial_fit`, the plain
+`fit` fallback, pipelines, the full-length rule, warnings, and a check users can
+run on their own adapter.
+
+**Out of scope:** searching, pruning decisions, tracking, skorch, `warm_start`,
+stage caching, pruning a middle pipeline stage.
+
+### Behaviour to specify
+
+1. **Full length** is the smaller of the model's own length and `max_iter`;
+   without a length of its own, it is `max_iter`.
+   - 100 trees, `max_iter=300`: trains 100.
+   - 500 trees, `max_iter=300`: trains 300, counts as fully trained, warns once.
+   - `partial_fit` model: `max_iter` passes.
+2. **Same length however it trains.** Pruning on or off, trial or refit, the
+   length is the same. The length actually trained is reported.
+3. **Choosing how to train**, first match wins: explicit `steps=`,
+   `partial_fit`, a known `fit` argument (`init_model`, `xgb_model`), plain
+   `fit`.
+4. **Every checkpoint is a real fitted estimator** that any sklearn scorer
+   accepts. The caller supplies the checkpoints and can stop between them.
+5. **A model that can't train in steps** gets one plain `fit` and one warning
+   that pruning is disabled. It is not an error.
+6. **LightGBM with row or column sampling** warns once: its random draws restart
+   at each checkpoint, so the result differs from uninterrupted training. The
+   refit uses the same checkpoints as the trial.
+7. **Pipelines:** earlier stages are fitted once per trial, on training rows
+   only; the last stage trains in steps.
+8. **Adapter check:** trains in chunks and in one `fit`, and reports whether
+   the number of steps and the predictions agree.
+
+### Known traps
+
+- `XGBClassifier().n_estimators` is `None`, but XGBoost then trains 100 trees.
+  Reading `None` as "no length of its own" would train `max_iter` instead.
+- LightGBM has about ten other names for the number of trees
+  (`num_iterations`, `max_iter`, ...) that override `n_estimators`. See
+  `ITER_COUNT_ALIASES` in the template's `stepwise.py`.
+- A model configured with its own early stopping can finish short of full
+  length, and restarts its patience in every chunk.
+- `partial_fit` classifiers need every class label on the first call.
+- `max_iter` means total steps in some libraries and "this many more" in
+  others. The adapter translates; the core never reads a model's `max_iter`.
+- skorch's `partial_fit` trains `max_epochs` epochs per call, so automatic
+  `partial_fit` would overtrain it. Refuse or warn until change 5.
+
+### Evidence
+
+[prototypes/resume.py](prototypes/resume.py) detects and continues LightGBM and
+XGBoost. Over three chunks, both match one `fit` exactly without sampling, and
+XGBoost also matches with it. LightGBM with sampling does not, though accuracy
+was close (0.849 and 0.848).
+
+### Done when
+
+- LightGBM and XGBoost, unsampled, match one `fit` in tests.
+- A made-up library works through one `Resume(...)` line.
+- The core passes its tests with neither LightGBM nor XGBoost installed.
+- The step-training code stays near 200 lines. If it doesn't, stop and rethink.
+
+## Open questions
+
+**For change 1**
+
+| Question | Suggested answer |
+|---|---|
+| What does a model's own early stopping do? | Raise a clear error: pruning and `max_iter` control length |
+| Is the `partial_fit` length `max_iter` even with pruning off? | Yes, by rule 2 |
+| LightGBM warning: where, if the core knows no library? | In a small built-in LightGBM adapter |
+| Which Python versions? | 3.11 and later, if Ray and MLflow allow it |
+
+**For later changes**
+
+- Is `best_estimator_` refitted on training rows only, or training plus
+  validation? (Check what the template does and why.)
+- Which checkpoints: ASHA's rungs from `grace_period` and `reduction_factor`?
+- `n_startup_trials`: the template's 0 means no random trials before guided
+  search. What should the default be?
+- `gamma`, `param_defaults` and `policy`: parameters, or fixed behaviour? The
+  rest of the constructor is in [api.md](api.md).
+- Seeds: the best of a 4-trial session ranks as high as the best of 200. Worth
+  fixing?
+- Challenger: how large a gain counts as better on a small test set?
+- Reporting every round made trials take about 20 s for half a second of
+  training. What per-trial overhead is acceptable?
