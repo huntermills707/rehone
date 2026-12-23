@@ -6,12 +6,12 @@
 
 ## 2. Core training
 
-- [ ] 2.1 Add `Resume` with `length`, `argument` and `default_length`, restoring the total length after each chunk (D2, D4). Verify with a made-up library in `tests/`: chunks match one fit, a clone of the result has the full length, `None` uses `default_length`, and a wrong name raises before training
-- [ ] 2.2 Add the internal `train_steps` in `_steps.py` for explicit adapters: argument checks, full length, dropping checkpoints past it, lazy training, the `max_iter` warning and `StepTrainingWarning` (D1, D8). Verify with tests for each scenario under "The caller controls checkpoints" and "Full length" that needs no booster, and for a user's own adapter object
-- [ ] 2.3 Add the internal `partial_fit` adapter and the plain `fit` fallback, with detection for both, including the `max_epochs` exception (D3). Verify with tests for `SGDClassifier` with text labels, `SGDClassifier` with pruning off, a random forest with pruning on and off, and a stub with `max_epochs`
-- [ ] 2.4 Refuse early stopping by name (D6). Verify with tests for on, off (`None`, `False`, 0, negative) and plain `fit` cases
-- [ ] 2.5 Support pipelines (D7). Verify with tests that a counting transformer is fitted once and sees only the rows passed in, checkpoints predict from raw rows, a one-stage pipeline and a `passthrough` stage work, `memory=` is used, the caller's pipeline stays unfitted, and an imbalanced-learn pipeline matches its own `fit` with the sampler before and after a scaler
-- [ ] 2.6 Document `train_steps` in its docstring: what `max_iter` means, what the pruning switch does to `partial_fit` models, when to turn it off, and that a checkpoint must be scored before continuing. Verify that `rehone` exports `Resume` and `StepTrainingWarning` but not `train_steps`
+- [x] 2.1 Add `Resume` with `length`, `argument` and `default_length`, restoring the total length after each chunk (D2, D4). Verify with a made-up library in `tests/`: chunks match one fit, a clone of the result has the full length, `None` uses `default_length`, and a wrong name raises before training
+- [x] 2.2 Add the internal `train_steps` in `_steps.py` for explicit adapters: argument checks, full length, dropping checkpoints past it, lazy training, the `max_iter` warning and `StepTrainingWarning` (D1, D8). Verify with tests for each scenario under "The caller controls checkpoints" and "Full length" that needs no booster, and for a user's own adapter object
+- [x] 2.3 Add the internal `partial_fit` adapter and the plain `fit` fallback, with detection for both, including the `max_epochs` exception (D3). Verify with tests for `SGDClassifier` with text labels, `SGDClassifier` with pruning off, a random forest with pruning on and off, and a stub with `max_epochs`
+- [x] 2.4 Refuse early stopping by name (D6). Verify with tests for on, off (`None`, `False`, 0, negative) and plain `fit` cases
+- [x] 2.5 Support pipelines (D7). Verify with tests that a counting transformer is fitted once and sees only the rows passed in, checkpoints predict from raw rows, a one-stage pipeline and a `passthrough` stage work, `memory=` is used, the caller's pipeline stays unfitted, and an imbalanced-learn pipeline matches its own `fit` with the sampler before and after a scaler
+- [x] 2.6 Document `train_steps` in its docstring: what `max_iter` means, what the pruning switch does to `partial_fit` models, when to turn it off, and that a checkpoint must be scored before continuing. Verify that `rehone` exports `Resume` and `StepTrainingWarning` but not `train_steps`
 
 ## 3. LightGBM and XGBoost
 
