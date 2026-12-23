@@ -4,7 +4,7 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Nothing is implemented yet.
+adds them settles. Implemented so far: training in steps.
 
 | Name | For | Added by |
 |---|---|---|

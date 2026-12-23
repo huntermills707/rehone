@@ -2,10 +2,7 @@ import warnings
 
 import numpy as np
 import pytest
-import rehone
 from numpy.testing import assert_allclose, assert_array_equal
-from rehone import Resume, StepTrainingWarning
-from rehone._steps import train_steps
 from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import NotFittedError
@@ -15,6 +12,10 @@ from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.utils.validation import check_is_fitted
 from toys import CountingScaler, MadeUpBooster, ManyEpochs, OwnAdapter
+
+import rehone
+from rehone import Resume, StepTrainingWarning
+from rehone._steps import train_steps
 
 MADE_UP = Resume(length="rounds", argument="previous")
 
@@ -242,7 +243,7 @@ def test_earlier_stages_are_fitted_once(regression):
 def test_caller_pipeline_stays_unfitted(regression):
     pipeline = make_pipeline(CountingScaler(), MadeUpBooster(30))
     before = str(pipeline.get_params())
-    first, second = (run(pipeline, regression, steps=MADE_UP, checkpoints=(9,))
+    _, second = (run(pipeline, regression, steps=MADE_UP, checkpoints=(9,))
                      for _ in range(2))
     assert str(pipeline.get_params()) == before
     assert not hasattr(pipeline[0], "mean_")
@@ -292,5 +293,6 @@ def test_pipeline_whose_model_gets_a_plain_fit(three_classes):
 # Public names
 
 def test_public_names():
-    assert {"Resume", "StepTrainingWarning"} <= set(rehone.__all__)
+    assert set(rehone.__all__) == {"Resume", "StepTrainingWarning",
+                                   "check_steps"}
     assert not hasattr(rehone, "train_steps")

@@ -23,7 +23,7 @@
 
 ## 4. Adapter check
 
-- [ ] 4.1 Add and export `check_steps` and its result (D9), with a docstring example and the signature in `docs/api.md`. Verify with tests for a correct adapter, one that ignores the earlier model, one without `count`, sampled LightGBM (reported, not raised), a regressor, and a random forest (error)
+- [x] 4.1 Add and export `check_steps` and its result (D9), with a docstring example and the signature in `docs/api.md`. Verify with tests for a correct adapter, one that ignores the earlier model, one without `count`, sampled LightGBM (reported, not raised), a regressor, and a random forest (error)
 
 ## 5. Integration
 

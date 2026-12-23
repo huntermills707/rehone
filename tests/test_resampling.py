@@ -3,11 +3,12 @@
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
-from rehone import Resume
-from rehone._steps import train_steps
 from sklearn.base import clone
 from sklearn.preprocessing import StandardScaler
 from toys import MadeUpBooster
+
+from rehone import Resume
+from rehone._steps import train_steps
 
 pytest.importorskip("imblearn")
 from imblearn.pipeline import Pipeline  # noqa: E402
