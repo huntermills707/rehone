@@ -24,19 +24,21 @@ HoldoutSearch(
     param_distributions,          # {"model__learning_rate": Optuna distribution}
     *,
     # Search
-    n_trials=?,
+    n_trials=30,
+    n_startup_trials=10,          # random trials before guided search
     scoring=None,                 # any sklearn scorer; None = the model's own
-    validation=?,                 # how to make the one train/validation split
-    random_state=None,
+    validation=0.2,               # the last 20% of rows; or any splitter with
+                                  # one split (see Validation and groups)
+    random_state=None,            # an integer or None
     # Training
-    max_iter=?,                   # most steps any model may train
+    max_iter=1000,                # most steps any model may train
     enable_pruning=True,
     steps=None,                   # None = detect; or Resume(...), or an adapter
-    grace_period=?,               # steps before a trial can be pruned
-    reduction_factor=?,           # how aggressively to prune
+    grace_period=10,              # steps before a trial can be pruned
+    reduction_factor=3,           # how aggressively to prune; a whole number
     # Trials
-    resources_per_trial=None,     # {"cpu": 2, "gpu": 1}; None = 1 CPU
-    max_concurrent_trials=?,
+    resources_per_trial=None,     # {"cpu": 2, "gpu": 1}; None = 1 CPU (see below)
+    max_concurrent_trials=4,
     # Where
     mlflow_config=None,
     ray_config=None,
@@ -49,10 +51,18 @@ HoldoutSearch(
 )
 ```
 
-- **Methods:** `fit(X, y)`, and from `add-challenger`,
+- **Methods:** `fit(X, y, groups=None)`, and from `add-challenger`,
   `challenger(X_test, y_test, incumbent=None)`.
 - **After `fit`:** `best_params_`, `best_score_`, `best_estimator_`,
   `cv_results_`, `run_id_`. There is no `search.predict`; use `best_estimator_`.
+- **`cv_results_`** has one entry per trial: `params`, `mean_test_score` and
+  `rank_test_score` as in sklearn, plus `outcome` (`completed`, `pruned` or `failed`),
+  `steps` and `last_score`. Only completed trials have a score and a rank.
+- **Threads:** a model whose `n_jobs` is unset uses the CPUs its trial reserved, so one
+  by default. That includes the final fit on all rows. Reserve more with
+  `resources_per_trial={"cpu": 4}`.
+- **From a thread:** call `ray.init()` in the main thread first. Otherwise Ray stops
+  when your thread ends.
 - **`n_trials` by mode:** `warm` counts the reused configs, so `n_trials=20,
   n_seeds=5` runs 5 old and 15 new. `greedy` trains exactly `n_seeds` configs, and
   setting `n_trials` with it is an error.
@@ -64,11 +74,45 @@ HoldoutSearch(
 compares against the best earlier config, refitted on the same data. It never
 writes to a model registry.
 
+### Validation and groups
+
+Every trial trains on the same training rows and is scored on the same validation
+rows. `validation` chooses them:
+
+| You want | `validation=` |
+|---|---|
+| The newest rows (default) | `0.2`, or another fraction, with the rows sorted by time |
+| A set period, such as the last month | `PredefinedSplit(fold)`, where `fold` is 0 for validation rows and -1 for training rows |
+| Random rows | `ShuffleSplit(n_splits=1, test_size=0.2, random_state=0)` |
+| Random rows, same class balance | `StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=0)` |
+| Whole groups kept together | `GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=0)`, with `fit(X, y, groups=...)` |
+| Your own rule | Any object with sklearn's `split(X, y, groups)`, or `[(train_rows, validation_rows)]` |
+
+Choosing a split that doesn't leak is up to you, as with any sklearn splitter. What
+is specific to rehone:
+
+- **A fraction takes the last rows and never shuffles**, so the row order matters.
+- **`groups` only reaches the splitter.** It holds one label per row and is never a
+  feature. A fraction with `groups` is an error. Splitters that don't use
+  groups ignore them; sklearn's own also warn.
+- **Exactly one split.** sklearn's shuffle splitters make 5 or 10 by default, so set
+  `n_splits=1`. `KFold`, `GroupKFold` and `TimeSeriesSplit` always make several and are
+  an error here: use `CVSearch`.
+- **Stratified splits need classes.** They usually fail for a continuous target.
+- **Index arrays hold row positions**, not pandas index labels.
+- **Your own class** is recorded with its session as text, so give it a `__repr__`.
+- **The split is made once per search.** All trials share it. If the splitter has no
+  `random_state`, the next search gets different rows, so don't compare their scores.
+- **`best_estimator_` trains on every row**, including rows a splitter left out, such
+  as a gap between training and validation.
+
 ## CVSearch
 
 The same, except that `cv=5` replaces `validation`, and there are no training
 parameters (`max_iter`, `enable_pruning`, `steps`, `grace_period`,
-`reduction_factor`). Each fold gets one plain `fit`. Pruning on the average over
+`reduction_factor`). `cv` takes everything sklearn's does,
+including `GroupKFold` with `fit(X, y, groups=...)` and `TimeSeriesSplit`. Each fold
+gets one plain `fit`. Pruning on the average over
 folds at the same step would be well defined, and can be added later.
 
 ## Where things run and are stored
@@ -84,7 +128,7 @@ RayConfig(address=None, storage_path=None)
   default, and so does leaving out the whole config.
 - **Say where things go.** Before the first trial, `fit` prints the MLflow server,
   experiment, artifact location, Ray address and storage path, and whether each
-  came from a config, the environment or a default.
+  came from a config, the environment, an existing Ray connection or a default.
 - **Explicit wins.** A config field overrides the environment.
 - **Conflicts are errors**, raised before anything is recorded. Examples: an
   address that differs from the cluster already connected to, or an
@@ -92,6 +136,21 @@ RayConfig(address=None, storage_path=None)
 - **Credentials are never config fields.** MLflow and Ray read S3 credentials from
   the environment. rehone reads no env file; load one before starting:
   `uv run --env-file prod.env python train.py`.
+- **`uv run` and Ray.** Under `uv run`, Ray copies the project folder to every worker,
+  without files in `.gitignore`. If `prod.env` is ignored, the trials wait forever. rehone
+  turns this off when it connects to Ray itself. If your script imports Ray first, put
+  `RAY_ENABLE_UV_RUN_RUNTIME_ENV=0` in the env file.
+- **Remote clusters** need the same packages as your script. Put large ones, such as
+  LightGBM, in the cluster's image, and send your own code as a wheel with Ray's
+  `runtime_env`. Connect first; the search uses that connection:
+
+  ```python
+  ray.init("auto", runtime_env={"py_modules": ["dist/mymodels-1.0-py3-none-any.whl"]})
+  HoldoutSearch(MyModel(), space).fit(X, y)
+  ```
+
+  Use the same rehone version on the cluster as in your script: install it in the
+  image, or send its wheel too.
 
 ## find_sessions
 
@@ -166,6 +225,22 @@ pipeline = Pipeline([("scale", StandardScaler()),   # imbalanced-learn's Pipelin
 space = {"model__num_leaves": IntDistribution(8, 128)}
 
 HoldoutSearch(pipeline, space, scoring="average_precision").fit(X, y)
+```
+
+**One customer never on both sides**
+
+```python
+split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=0)
+search = HoldoutSearch(LGBMClassifier(), space, validation=split)
+search.fit(X, y, groups=customer_ids)
+```
+
+**Validate on the last month**
+
+```python
+last_month = dates >= np.datetime64("2026-12-01")
+fold = np.where(last_month, 0, -1)                # 0 = validation, -1 = training
+HoldoutSearch(LGBMClassifier(), space, validation=PredefinedSplit(fold)).fit(X, y)
 ```
 
 **Shared servers and S3**

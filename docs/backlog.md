@@ -34,3 +34,11 @@ staying small is a requirement.
 - **Idea:** support the first two, which behave well, and keep the plain `fit` for
   the rest. **Agreed:** try this when a later change touches the `partial_fit`
   adapter or detection. Keep it only if it stays a few lines.
+
+## Compare rehone versions on a remote cluster
+
+- **Today:** documented only. A cluster with another rehone version than the user's
+  script can fail with a confusing error, or behave slightly differently.
+- **Idea:** compare the two versions when a search starts, and raise an error that names
+  both.
+- **Do it when:** someone runs into it.

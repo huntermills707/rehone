@@ -1,0 +1,72 @@
+# Spec Delta
+
+## Purpose
+
+Records each search session in MLflow, so that people can compare trials and later
+sessions can start from what this one learned.
+
+## ADDED Requirements
+
+### Requirement: One run per session
+Each `fit` SHALL create one MLflow run for the session. It SHALL hold the search
+settings, with `scoring`, `validation` and the estimator as text, the search space, the model's type,
+the number of rows and, where it has them, columns, the best score and params, and
+`data_label` if given. Its ID SHALL be the search's `run_id_`.
+
+#### Scenario: Finding the session
+- **WHEN** a search with `data_label="prod"` has been fitted
+- **THEN** the run named by `run_id_` is finished, and is tagged as a rehone session with the label `prod`
+
+#### Scenario: Pipeline's type
+- **WHEN** the estimator is a pipeline
+- **THEN** the model's type lists each stage's name and full class name
+
+### Requirement: One child run per trial
+Each trial SHALL be a child run holding its params, its outcome (completed, pruned or
+failed), the steps trained, and its score at each step where it was scored. It SHALL be
+recorded when the trial ends, not at the end of the search.
+
+#### Scenario: Pruned trial
+- **WHEN** a trial was pruned at step 30
+- **THEN** its run has the outcome `pruned`, and scores at steps 10 and 30
+
+#### Scenario: Model without steps
+- **WHEN** a random forest trial completes
+- **THEN** its one score is recorded at step 0, and the number of steps as unknown
+
+#### Scenario: Failed trial
+- **WHEN** a trial raised an error
+- **THEN** its run has MLflow's failed status, and holds the error's text
+
+#### Scenario: Search that dies halfway
+- **WHEN** the process is killed after 8 of 20 trials have ended
+- **THEN** those 8 are already in MLflow
+
+### Requirement: Trials file
+The session's run SHALL hold one `trials.json` with the search space and, for every
+trial, its config as JSON values, outcome, steps and score. It SHALL be stored in the experiment's artifact location.
+
+#### Scenario: Reading configs back
+- **WHEN** a config held an integer, a float, a string and a boolean
+- **THEN** reading `trials.json` gives the same values and types
+
+#### Scenario: Tuples
+- **WHEN** a categorical choice is a tuple, such as `hidden_layer_sizes=(100, 50)`
+- **THEN** trials get the tuple, and `trials.json` holds it as a list, as JSON does
+
+### Requirement: Sessions that don't finish
+If `fit` raises after the session's run was created, the run SHALL be marked as failed
+and the error raised to the caller. If the user interrupts the search, the run SHALL
+be marked as killed, and `fit` SHALL raise instead of returning a result.
+
+#### Scenario: No trial completes
+- **WHEN** every trial fails
+- **THEN** the session's run is marked as failed
+
+#### Scenario: MLflow can't be written to
+- **WHEN** writing a trial's run fails during the search, for a completed, pruned or failed trial
+- **THEN** no new trials start, and `fit` raises that error, even if the server stays unreachable
+
+#### Scenario: Interrupted
+- **WHEN** the user presses Ctrl-C during the trials or during the final fit
+- **THEN** the session's run is marked as killed, and `fit` raises `KeyboardInterrupt`
