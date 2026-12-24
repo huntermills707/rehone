@@ -136,10 +136,19 @@ def test_all_trials_fail():
 
 
 def test_request_no_machine_can_meet():
+    with pytest.raises(ValueError, match="must reserve something"):
+        scripted(resources_per_trial={"cpu": 0})
     for request in ({"cpu": 5}, {"cpu": 1, "gpu": 1}, {"CPU": 5},
                     {"cpu": -1}):
         with pytest.raises(ValueError, match="No machine"):
             scripted(resources_per_trial=request)
+
+
+def test_numbers_from_numpy():
+    one = np.int64(1)
+    search = scripted(n_trials=np.int64(2), max_concurrent_trials=one,
+                      resources_per_trial={"cpu": one})
+    assert len(search.cv_results_["params"]) == 2
 
 
 def test_less_than_one_cpu():

@@ -4,6 +4,7 @@ import warnings
 
 import numpy as np
 import pytest
+from sklearn.cluster import KMeans
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import SGDClassifier
 from sklearn.metrics import get_scorer
@@ -106,6 +107,14 @@ def test_nested_n_jobs():
     assert model[-1].n_jobs == 2
     assert model[-1].estimator.n_jobs == 3  # the user's own
     assert pipeline[-1].n_jobs is None
+
+
+def test_model_without_a_target():
+    task = make_task(KMeans(2, random_state=0), y=None)
+    [report] = run(task, n_init=2)
+    assert report["score"] < 0
+    model = _trials.cloudpickle.loads(_trials._refit(lambda: task, {}))
+    assert len(model.labels_) == 50
 
 
 def test_refit():

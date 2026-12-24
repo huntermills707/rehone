@@ -18,7 +18,7 @@ _own_connection = None
 
 class _Config:
     def __repr__(self):  # a search shows its parameters, also in notebooks
-        shown = (f"{name}={value and without_credentials(value)!r}"
+        shown = (f"{name}={value and without_credentials(str(value))!r}"
                  for name, value in vars(self).items())
         return f"{type(self).__name__}({', '.join(shown)})"
 
@@ -158,7 +158,8 @@ def experiment(config, client):
         name = os.environ.get("MLFLOW_EXPERIMENT_NAME")
         source = ENVIRONMENT if chosen or name else DEFAULT
         current = mlflow.get_tracking_uri()
-        if chosen and _plain(config.tracking_uri or current) == _plain(current):
+        if chosen and _server(config.tracking_uri or current) == (
+                _server(current)):
             found = client.get_experiment(chosen)
             name = found.name
         elif not name:
@@ -189,9 +190,15 @@ def experiment(config, client):
 
 
 def _absolute(path):
+    path = os.fspath(path)
     if urlsplit(path).scheme:
         return path
     return os.path.abspath(os.path.expanduser(path))
+
+
+def _server(address):
+    """The address to compare: the login doesn't make it another server."""
+    return _plain(without_credentials(address)).replace("//***@", "//")
 
 
 def _plain(location):

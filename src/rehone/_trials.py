@@ -3,6 +3,7 @@
 Imported only once `_locations.connect` has prepared Ray.
 """
 
+import gc
 import math
 import signal
 import threading
@@ -64,6 +65,11 @@ class TrialRecord:
         return self.last_score if self.outcome == COMPLETED else None
 
 
+def _select(data, rows):
+    """A copy of some rows. ``y`` may be None, as for clustering."""
+    return None if data is None else _safe_indexing(data, rows)
+
+
 def configure(task, config):
     """The estimator with a config, and the names of its unset `n_jobs`.
 
@@ -80,7 +86,7 @@ def configure(task, config):
 def run_trial(task, config, report):
     """Train one config, and report its score at every checkpoint."""
     model, _ = configure(task, config)
-    X, y = (_safe_indexing(data, task.training) for data in (task.X, task.y))
+    X, y = (_select(data, task.training) for data in (task.X, task.y))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         checkpoints = train_steps(model, X, y, **task.options)
@@ -89,7 +95,7 @@ def run_trial(task, config, report):
                 if issubclass(w.category, StepTrainingWarning)]
     for checkpoint in checkpoints:
         # A fresh copy each time, as a pipeline's stage may edit its input
-        held_out = [_safe_indexing(data, task.validation)
+        held_out = [_select(data, task.validation)
                     for data in (task.X, task.y)]
         score = float(task.scorer(checkpoint.estimator, *held_out))
         if math.isnan(score):
@@ -231,7 +237,14 @@ def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
             name=name, storage_path=storage_path, callbacks=[collector],
             stop=_StopEarly(collector)))
     with _own_interrupt_handler():
-        tuner.fit()
+        try:
+            tuner.fit()
+        except KeyboardInterrupt:  # a second Ctrl-C
+            collector.interrupted = True
+    if collector.interrupted:
+        # What is left of Ray's run holds the trials' CPUs, in a cycle. The next
+        # search would wait for them forever
+        gc.collect()
     if collector.error is not None:
         raise collector.error
     records = list(collector.trials.values())
@@ -278,7 +291,7 @@ def _refit(fetch, config):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", StepTrainingWarning)
         *_, last = train_steps(
-            model, *(_safe_indexing(data, rows) for data in (task.X, task.y)),
+            model, *(_select(data, rows) for data in (task.X, task.y)),
             **task.options)
     fitted = last.estimator
     # A user's own adapter may return another kind of model

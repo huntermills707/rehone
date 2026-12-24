@@ -7,6 +7,7 @@ import json
 from contextlib import contextmanager, redirect_stdout
 from importlib.metadata import version
 from io import StringIO
+from threading import Lock
 
 import sklearn
 from mlflow.entities import Metric, Param, RunTag
@@ -15,6 +16,7 @@ from optuna.distributions import distribution_to_json
 from sklearn.pipeline import Pipeline
 
 FORMAT = 1  # of trials.json
+_redirecting = Lock()
 
 
 @contextmanager
@@ -111,8 +113,9 @@ def model_type(estimator):
 
 
 def _end(client, run_id, status):
-    # MLflow prints a link here, with the password of the address in it
-    with redirect_stdout(StringIO()):
+    # MLflow prints a link here, with the password of the address in it. One at a
+    # time, or searches in two threads could leave the output redirected
+    with _redirecting, redirect_stdout(StringIO()):
         client.set_terminated(run_id, status)
 
 

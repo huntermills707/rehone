@@ -144,7 +144,8 @@ RayConfig(address=None, storage_path=None)
   then the password is in no address and no error.
 - **`RayConfig(address="auto")`** means a cluster that exists, as in Ray: the one this
   process is connected to, else `RAY_ADDRESS`, else one on this machine. It is an error if
-  there is none. Without an address, Ray starts a local one instead.
+  there is none. Without an address, Ray looks in the same places, and starts a local
+  one if it finds none.
 - **Use absolute paths** in an estimator's parameters: Ray runs each trial in a folder
   of its own.
 - **`uv run` and Ray.** Under `uv run`, Ray copies the project folder to every worker,

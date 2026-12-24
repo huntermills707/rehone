@@ -150,8 +150,8 @@ class HoldoutSearch(BaseEstimator):
         ----------
         X : array, DataFrame, sparse matrix or list
             One entry per row.
-        y : array or Series
-            The target.
+        y : array, Series or None
+            The target. None for a model that needs none.
         groups : array, optional
             One label per row, passed only to the splitter in ``validation``.
             Never a feature. An error if ``validation`` is a fraction.
@@ -211,7 +211,7 @@ class HoldoutSearch(BaseEstimator):
                     fetch, space, resources, n_trials=self.n_trials,
                     n_startup_trials=self.n_startup_trials,
                     seed=self.random_state,
-                    max_concurrent_trials=self.max_concurrent_trials,
+                    max_concurrent_trials=int(self.max_concurrent_trials),
                     pruning={"max_t": self.max_iter,
                              "grace_period": self.grace_period,
                              "reduction_factor": self.reduction_factor}
@@ -348,8 +348,11 @@ def _check_resources(resources):
 
     # Ray Tune's names; machines use Ray's
     short = {"CPU": "cpu", "GPU": "gpu"}
-    resources = {short.get(name, name): amount
+    resources = {short.get(name, name): np.asarray(amount).item()
                  for name, amount in (resources or {"cpu": 1}).items()}
+    if not any(resources.values()):
+        raise ValueError("resources_per_trial must reserve something, got "
+                         f"{resources}")
     machines = [{short.get(name, name): amount
                  for name, amount in node["Resources"].items()}
                 for node in ray.nodes() if node["Alive"]]

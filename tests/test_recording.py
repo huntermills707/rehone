@@ -1,6 +1,9 @@
 """What a search leaves behind in MLflow."""
 
 import json
+import sys
+import threading
+import time
 
 import mlflow
 import numpy as np
@@ -207,6 +210,23 @@ def test_locations_are_printed_first(capsys):
         assert line.startswith(name)
         assert line.endswith(f"({source})")
     assert output.index("Ray storage path") < output.index("trial_")
+
+
+def test_overlapping_ends_leave_the_output_alone():
+    class Client:
+        def set_terminated(self, run_id, status):
+            time.sleep(run_id)
+
+    before = sys.stdout
+    threads = [threading.Thread(target=_recording._end,
+                                args=(Client(), wait, "FINISHED"))
+               for wait in (0.3, 0.6)]
+    for thread in threads:
+        thread.start()
+        time.sleep(0.1)
+    for thread in threads:
+        thread.join()
+    assert sys.stdout is before
 
 
 def test_mlflow_settings_are_unchanged(store):

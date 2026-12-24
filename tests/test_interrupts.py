@@ -80,3 +80,43 @@ def test_interrupt(moment, status, trials, store, ray_folder, tmp_path):
     [session] = [r for r in runs if "rehone.session" in r.data.tags]
     assert session.info.status == status
     assert len(runs) == 1 + trials
+
+
+TWICE = """
+import os, signal, threading, time
+import numpy as np
+from optuna.distributions import FloatDistribution
+from rehone import HoldoutSearch, RayConfig
+from toys import SCRIPTED, Scripted
+import ray
+
+ray.init("local", num_cpus=2, include_dashboard=False)
+
+def search(wait):
+    space = {"final": FloatDistribution(0, 1)}
+    return HoldoutSearch(Scripted(wait=wait), space, n_trials=2, steps=SCRIPTED,
+                         enable_pruning=False, ray_config=RayConfig(None, "ray")
+                         ).fit(np.zeros((50, 2)), np.zeros(50))
+
+def press_twice():
+    for wait in (6, 0.5):
+        time.sleep(wait)
+        os.kill(os.getpid(), signal.SIGINT)
+
+threading.Thread(target=press_twice).start()
+try:
+    search(60)
+except KeyboardInterrupt as error:
+    kept = error  # as a notebook does
+    print("interrupted", flush=True)
+search(0)
+print("searched again", flush=True)
+"""
+
+
+def test_searching_again_after_a_second_interrupt(store, ray_folder, tmp_path):
+    (tmp_path / "script.py").write_text(TWICE)
+    result = subprocess.run([sys.executable, "script.py"], timeout=50,
+                            capture_output=True, text=True)
+    assert "interrupted" in result.stdout, result.stderr
+    assert "searched again" in result.stdout, result.stderr

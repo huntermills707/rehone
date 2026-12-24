@@ -49,6 +49,12 @@ def test_credentials_are_not_shown(address, shown):
     assert without_credentials(address) == shown
 
 
+def test_paths_as_objects(tmp_path):
+    config = RayConfig(storage_path=tmp_path / "x")
+    assert str(tmp_path / "x") in repr(config)
+    assert storage_path(config).value == str(tmp_path / "x")
+
+
 def test_a_search_does_not_show_credentials():
     config = MLflowConfig("http://user:pw@h:5000", "a")
     shown = "MLflowConfig(tracking_uri='http://***@h:5000', " \
@@ -98,6 +104,14 @@ def test_experiment_chosen_in_code_wins_over_the_name(store, monkeypatch):
     # The same server, named explicitly
     assert experiment(MLflowConfig(store))[0] == "churn"
     assert experiment(MLflowConfig(store + "/"))[0] == "churn"
+
+
+@pytest.mark.parametrize("address, same", [
+    ("http://user:pw@h:5000", True), ("http://h:5000/", True),
+    ("http://h:5001", False)])
+def test_a_login_does_not_make_it_another_server(address, same):
+    assert (_locations._server(address)
+            == _locations._server("http://h:5000")) == same
 
 
 def test_experiment_id_belongs_to_its_own_server(store, monkeypatch):
