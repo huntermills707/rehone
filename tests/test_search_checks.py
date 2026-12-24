@@ -1,0 +1,129 @@
+"""Mistakes that `fit` finds before Ray starts or anything is recorded."""
+
+import inspect
+import re
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+import ray
+from optuna.distributions import CategoricalDistribution as Choice
+from optuna.distributions import FloatDistribution as Float
+from optuna.distributions import IntDistribution as Int
+from sklearn.base import clone
+from sklearn.cluster import KMeans
+from sklearn.linear_model import SGDClassifier
+from sklearn.model_selection import GroupShuffleSplit, KFold, PredefinedSplit
+from sklearn.preprocessing import StandardScaler
+from toys import SCRIPTED, Scripted
+
+from rehone import (
+    HoldoutSearch, MLflowConfig, StepTrainingWarning, _locations,
+)
+
+X, Y = np.zeros((40, 2)), np.arange(40) % 2
+SPACE = {"final": Float(0, 1)}
+
+
+class RayStarted(Exception):
+    pass
+
+
+@pytest.fixture(autouse=True)
+def nothing_starts(monkeypatch, store):
+    def refuse(config):
+        raise RayStarted
+
+    monkeypatch.setattr(_locations, "connect", refuse)
+
+
+def search(estimator=None, space=SPACE, **options):
+    return HoldoutSearch(estimator or Scripted(), space,
+                         **{"steps": SCRIPTED, **options})
+
+
+def test_a_good_search_gets_as_far_as_ray():
+    with pytest.raises(RayStarted):
+        search().fit(X, Y)
+
+
+@pytest.mark.parametrize("options, message", [
+    ({"n_trials": 0}, "n_trials .*0"),
+    ({"n_trials": 2.5}, "n_trials .*2.5"),
+    ({"n_startup_trials": -1}, "n_startup_trials .*-1"),
+    ({"max_concurrent_trials": 0}, "max_concurrent_trials .*0"),
+    ({"max_iter": 0}, "max_iter .*0"),
+    ({"grace_period": 0}, "grace_period .*0"),
+    ({"reduction_factor": 1}, "reduction_factor .*1"),
+    ({"reduction_factor": 2.5}, "reduction_factor .*2.5"),
+    ({"random_state": np.random.RandomState(0)}, "random_state"),
+    ({"validation": 1.5}, "validation .*1.5"),
+    ({"validation": KFold(5)}, "exactly one split"),
+    ({"validation": PredefinedSplit(np.zeros(40))}, "no training rows"),
+    ({"validation": GroupShuffleSplit(n_splits=1)}, "groups"),
+    ({"scoring": "no-such-scorer"}, "no-such-scorer"),
+    ({"scoring": ["r2", "max_error"]}, "one scorer"),
+    ({"space": {}}, "empty"),
+    ({"space": {"wrong": Float(0, 1)}}, "wrong"),
+    ({"space": {"final": [0, 1]}}, r"'final' .*\[0, 1\]"),
+    ({"space": {"final": Choice([1, StandardScaler()])}},
+     r"StandardScaler\(\) of 'final'"),
+])
+@pytest.mark.filterwarnings("ignore:Choices for a categorical")
+def test_errors(options, message):
+    with pytest.raises(ValueError, match=message):
+        search(**options).fit(X, Y)
+
+
+def test_groups():
+    with pytest.raises(ValueError, match="39 labels for 40 rows"):
+        search(validation=GroupShuffleSplit(n_splits=1)).fit(
+            X, Y, groups=np.zeros(39))
+    with pytest.raises(ValueError, match="GroupShuffleSplit"):
+        search().fit(X, Y, groups=np.zeros(40))
+
+
+def test_different_numbers_of_rows():
+    with pytest.raises(ValueError, match="inconsistent"):
+        search().fit(X, Y[:39])
+
+
+def test_early_stopping_on_the_model():
+    model = SGDClassifier(early_stopping=True)
+    with pytest.raises(ValueError, match="early stopping"):
+        search(model, {"alpha": Float(0.1, 1)}, steps=None).fit(X, Y)
+
+
+def test_only_the_searched_length_counts():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(RayStarted):
+            search(Scripted(length=2000), {"length": Int(100, 500)}).fit(X, Y)
+        with pytest.raises(StepTrainingWarning, match="shortens"):
+            search(Scripted(length=2000)).fit(X, Y)
+
+
+def test_get_set_and_clone():
+    config = MLflowConfig("x")
+    original = search(KMeans(3), n_trials=7, mlflow_config=config)
+    original.best_score_ = 1.0
+    copy = clone(original)
+    assert copy.n_trials == 7
+    assert copy.mlflow_config == config
+    assert not hasattr(copy, "best_score_")
+    assert copy.set_params(estimator__n_clusters=4).estimator.n_clusters == 4
+    assert original.estimator.n_clusters == 3
+    search(n_trials=-1)  # checked by `fit`
+    assert not hasattr(copy, "predict")
+
+
+def test_documented_signature():
+    text = Path(__file__, "../../docs/api.md").resolve().read_text()
+    block = re.search(r"HoldoutSearch\(\n(.*?)\n\)", text, re.S)[1]
+    block = block.split("# Starting point")[0]  # not built yet
+    documented = dict(re.findall(r"^    (\w+)=(.*?),(?:\s|$)", block, re.M))
+    parameters = inspect.signature(HoldoutSearch).parameters
+    actual = {name: str(p.default).replace("'", '"')
+              for name, p in parameters.items() if p.default is not p.empty}
+    assert documented == actual

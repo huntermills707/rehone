@@ -4,7 +4,9 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Implemented so far: training in steps.
+adds them settles. Built so far: training in steps, and `HoldoutSearch` with its
+two location configs. `mode`, `parents`, `n_seeds`, `challenger`, `CVSearch` and
+`find_sessions` don't exist yet.
 
 | Name | For | Added by |
 |---|---|---|
@@ -44,7 +46,7 @@ HoldoutSearch(
     ray_config=None,
     # Session
     data_label=None,              # e.g. "prod" or "sample"
-    # Starting point (add-warm-and-greedy)
+    # Starting point: not built yet (add-warm-and-greedy)
     mode="fresh",                 # "fresh", "warm" or "greedy"
     parents=(),                   # run IDs of earlier sessions
     n_seeds=?,                    # how many earlier configs to reuse
@@ -63,7 +65,7 @@ HoldoutSearch(
   `resources_per_trial={"cpu": 4}`.
 - **From a thread:** call `ray.init()` in the main thread first. Otherwise Ray stops
   when your thread ends.
-- **`n_trials` by mode:** `warm` counts the reused configs, so `n_trials=20,
+- **`n_trials` by mode** (not built yet)**:** `warm` counts the reused configs, so `n_trials=20,
   n_seeds=5` runs 5 old and 15 new. `greedy` trains exactly `n_seeds` configs, and
   setting `n_trials` with it is an error.
 - **`max_iter`** does not apply to a model that gets a plain `fit`. With pruning
@@ -255,7 +257,7 @@ where = dict(
 HoldoutSearch(pipeline, space, data_label="prod", **where).fit(X, y)
 ```
 
-**Next month: warm or greedy**
+**Next month: warm or greedy** (not built yet)
 
 ```python
 parents = find_sessions(where["mlflow_config"], data_label="prod")[:3]
@@ -267,7 +269,7 @@ greedy = HoldoutSearch(pipeline, space, mode="greedy", parents=parents,
                        n_seeds=3, **where).fit(X_new, y_new)
 ```
 
-**Compare with production**
+**Compare with production** (not built yet)
 
 ```python
 result = greedy.challenger(X_test, y_test, incumbent=production_model)
@@ -283,7 +285,7 @@ HoldoutSearch(XGBClassifier(device="cuda"), space,
               max_concurrent_trials=2).fit(X, y)
 ```
 
-**Small data, cross-validated**
+**Small data, cross-validated** (not built yet)
 
 ```python
 CVSearch(RandomForestClassifier(), {"max_depth": IntDistribution(2, 20)},

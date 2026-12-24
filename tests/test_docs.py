@@ -1,0 +1,119 @@
+"""The examples in docs/api.md and README.md, as written there."""
+
+import re
+from pathlib import Path
+
+import numpy as np
+import optuna
+import pytest
+import sklearn.model_selection
+from sklearn.datasets import make_classification
+from sklearn.preprocessing import StandardScaler
+from toys import MadeUpBooster, Scripted
+
+import rehone
+
+ROOT = Path(__file__).resolve().parents[1]
+API = (ROOT / "docs/api.md").read_text()
+TABLE = dict(re.findall(r"^\| ([^|]+?) \| `(.+?)`[^|]*\|$",
+                        API.split("### Validation and groups")[1]
+                        .split("Choosing a split that doesn't")[0], re.M))
+
+pytestmark = [pytest.mark.usefixtures("ray_cluster", "store"),
+              pytest.mark.filterwarnings("ignore")]
+
+
+@pytest.fixture
+def names(tmp_path, monkeypatch):
+    """What the examples leave out: imports and data."""
+    lightgbm = pytest.importorskip("lightgbm")
+    pytest.importorskip("imblearn")
+    from imblearn import pipeline, under_sampling
+
+    monkeypatch.setenv("RAY_STORAGE", str(tmp_path / "ray"))
+    X, y = make_classification(300, 6, weights=[0.7], random_state=0)
+    return {**vars(sklearn.model_selection), **vars(optuna.distributions),
+            **{name: getattr(rehone, name) for name in rehone.__all__},
+            "np": np, "X": X, "y": y, "X_new": X[:5],
+            "LGBMClassifier": lightgbm.LGBMClassifier,
+            "Pipeline": pipeline.Pipeline, "StandardScaler": StandardScaler,
+            "RandomUnderSampler": under_sampling.RandomUnderSampler,
+            "OtherBooster": MadeUpBooster,
+            "customer_ids": np.arange(300) // 10,
+            "dates": np.datetime64("2026-10-01") + np.arange(300) // 4}
+
+
+def example(title):
+    return re.search(rf"\*\*{title}\*\*\n\n```python\n(.*?)```", API, re.S)[1]
+
+
+def quick(code):
+    """The same example with fewer trials."""
+    code = re.sub(r"n_trials=\d+", "n_trials=6", code)
+    return re.sub(r"(HoldoutSearch\((?:(?!n_trials).)*?)\)(\.fit|\n)",
+                  r"\1, n_trials=6)\2", code)
+
+
+def test_simplest(names):
+    exec(quick(example("Simplest, all local")), names)
+    search = names["search"]
+    assert len(search.cv_results_["params"]) == 6
+    assert search.best_estimator_.booster_.num_trees() == 300
+
+
+def test_simplest_with_xgboost(names):
+    xgboost = pytest.importorskip("xgboost")
+    names["LGBMClassifier"] = xgboost.XGBClassifier
+    code = example("Simplest, all local").replace("num_leaves", "max_depth")
+    exec(quick(code.replace("(8, 128)", "(2, 5)")), names)
+    booster = names["search"].best_estimator_.get_booster()
+    assert booster.num_boosted_rounds() == 300
+
+
+@pytest.mark.parametrize("library", ["lightgbm", "xgboost"])
+def test_imbalanced_pipeline(names, library):
+    code = quick(example("Imbalanced data in a pipeline"))
+    if library == "xgboost":
+        names["LGBMClassifier"] = pytest.importorskip("xgboost").XGBClassifier
+        code = code.replace("num_leaves", "max_depth").replace("8, 128", "2, 5")
+    exec(code.replace("HoldoutSearch(", "search = HoldoutSearch("), names)
+    assert 0 < names["search"].best_score_ < 1.001
+
+
+def test_library_rehone_does_not_know(names):
+    names["space"] = {"rounds": optuna.distributions.IntDistribution(20, 40)}
+    exec(quick(example("A library rehone doesn't know")), names)
+
+
+@pytest.mark.parametrize("title", ["One customer never on both sides",
+                                   "Validate on the last month"])
+def test_splitter_examples(names, title):
+    names["space"] = {"num_leaves": optuna.distributions.IntDistribution(4, 9)}
+    exec(quick(example(title)), names)
+
+
+def test_readme(names):
+    code = re.search(r"## Searching\n\n```python\n(.*?)```",
+                     (ROOT / "README.md").read_text(), re.S)[1]
+    exec(quick(code), names)
+
+
+def test_table_is_read():
+    assert len(TABLE) == 6
+
+
+@pytest.mark.parametrize("row", [r for r in TABLE if r not in ("Your own rule", "You want")])
+def test_validation_table(names, row):
+    names["fold"] = np.where(np.arange(300) < 200, -1, 0)
+    validation = eval(TABLE[row], names)
+    groups = names["customer_ids"] if "groups" in row else None
+    rehone.HoldoutSearch(
+        Scripted(), {"final": optuna.distributions.FloatDistribution(0, 1)},
+        validation=validation, n_trials=1, enable_pruning=False).fit(
+            names["X"], names["y"], groups=groups)
+
+
+def test_stratified_split_of_a_continuous_target():
+    split = sklearn.model_selection.StratifiedShuffleSplit(n_splits=1)
+    with pytest.raises(ValueError):
+        rehone.search._split(split, np.zeros((9, 1)), np.arange(9) / 7, None)

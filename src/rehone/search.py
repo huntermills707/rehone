@@ -22,7 +22,101 @@ from rehone._steps import StepTrainingWarning, train_steps
 
 
 class HoldoutSearch(BaseEstimator):
-    """TODO"""
+    """Search for the best config of an estimator on one validation split.
+
+    Trials run on Ray, Optuna picks the configs, poor trials are stopped early,
+    and MLflow records the session. The best config is then trained again on all
+    rows. Use ``best_estimator_`` to predict.
+
+    Parameters
+    ----------
+    estimator : estimator or Pipeline
+        The model to tune. It stays unfitted.
+    param_distributions : dict
+        Parameter names, such as ``"model__learning_rate"`` for a pipeline's
+        stage, and their Optuna distributions. Categorical choices must be
+        JSON values or tuples.
+    n_trials : int
+        How many configs to try.
+    n_startup_trials : int
+        Configs are random until this many trials have ended without failing,
+        and guided by earlier results after that.
+    scoring : str or callable, optional
+        Any sklearn scorer; higher is better. None uses the model's ``score``.
+    validation : float, splitter or list
+        The rows every trial is scored on; it trains on the others.
+
+        - A fraction takes the **last** rows, in the order given, and never
+          shuffles. The default fits rows sorted by time. Rows sorted by class
+          need another choice.
+        - Any splitter with exactly one split, such as
+          ``ShuffleSplit(n_splits=1)``, ``GroupShuffleSplit(n_splits=1)``,
+          ``PredefinedSplit`` or an object with a ``split`` method. sklearn's
+          shuffle splitters make several by default.
+        - A list with one pair of arrays of row positions.
+
+        Choosing a split that doesn't leak is up to you. Without a
+        ``random_state``, a random splitter gives the next search other rows.
+    random_state : int, optional
+        Seeds the choice of configs, not the model. A search repeats exactly
+        only with ``max_concurrent_trials=1`` and a seeded model, because the
+        order in which trials end changes what is tried next.
+    max_iter : int
+        The most steps a model may train: trees, epochs or passes over the
+        data. A model configured to be shorter keeps its own length. Models
+        that train through ``partial_fit``, such as ``SGDClassifier``, train
+        exactly this many passes while pruning is on, so 100 or fewer may suit
+        them better. It has no effect on a model that gets a plain ``fit``.
+    enable_pruning : bool
+        Stop poor trials early.
+    steps : Resume or adapter, optional
+        How the model trains in steps. None detects it.
+    grace_period : int
+        The first step at which trials are compared.
+    reduction_factor : int
+        The next comparisons are at this many times the last one: 10, 30, 90
+        and so on. At each, only about one in ``reduction_factor`` trials
+        goes on, so **few trials complete**: in a small search the best may be
+        one of two or three. ``cv_results_["outcome"]`` shows how many did.
+    resources_per_trial : dict, optional
+        What each trial reserves, such as ``{"cpu": 4, "gpu": 1}``. None
+        reserves 1 CPU. Where the model's ``n_jobs`` is unset, it uses the
+        reserved CPUs.
+    max_concurrent_trials : int
+        How many trials may run at once.
+    mlflow_config : MLflowConfig, optional
+        Where sessions are recorded.
+    ray_config : RayConfig, optional
+        Where trials run.
+    data_label : str, optional
+        A label for the session, such as ``"prod"`` or ``"sample"``.
+
+    Attributes
+    ----------
+    best_params_ : dict
+        The config with the highest score among trials that trained to full
+        length.
+    best_score_ : float
+        That trial's score on the validation rows.
+    best_estimator_ : estimator
+        The best config, trained on all rows, including the validation rows. It
+        has no score of its own.
+    cv_results_ : dict
+        One entry per trial: ``params``, ``mean_test_score``,
+        ``rank_test_score``, ``outcome`` (completed, pruned or failed),
+        ``steps`` and ``last_score``. Only completed trials have a score and a
+        rank. What doesn't exist, or is unknown, is NaN.
+    run_id_ : str
+        The session's MLflow run.
+
+    Examples
+    --------
+    ::
+
+        space = {"learning_rate": FloatDistribution(0.01, 0.3, log=True)}
+        search = HoldoutSearch(LGBMClassifier(n_estimators=300), space)
+        search.fit(X, y).best_estimator_.predict(X_new)
+    """
 
     def __init__(self, estimator, param_distributions, *, n_trials=30,
                  n_startup_trials=10, scoring=None, validation=0.2,
@@ -59,6 +153,7 @@ class HoldoutSearch(BaseEstimator):
             The target.
         groups : array, optional
             One label per row, passed only to the splitter in ``validation``.
+            Never a feature. An error if ``validation`` is a fraction.
 
         Returns
         -------

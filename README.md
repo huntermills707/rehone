@@ -9,10 +9,36 @@ changes. Each session can start from what earlier sessions learned:
 
 An sklearn-style interface over Ray Tune, Optuna and MLflow.
 
-**Status: early.** Training in steps works; searching does not exist yet. The plan
-is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
+**Status: early.** `fresh` searches work, with `HoldoutSearch`; `warm` and `greedy`
+do not exist yet. The plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
 [docs/design-notes.md](docs/design-notes.md) and the target API in
 [docs/api.md](docs/api.md).
+
+## Searching
+
+```python
+from lightgbm import LGBMClassifier
+from optuna.distributions import FloatDistribution, IntDistribution
+from rehone import HoldoutSearch
+
+space = {"learning_rate": FloatDistribution(0.01, 0.3, log=True),
+         "num_leaves": IntDistribution(8, 128)}
+
+search = HoldoutSearch(LGBMClassifier(n_estimators=300), space, n_trials=30)
+search.fit(X, y)
+search.best_estimator_.predict(X_new)
+```
+
+Poor configs are stopped early, and the best one is trained again on all rows. Each
+search prints where it runs and records itself in MLflow; by default, all of that is
+on your machine.
+
+**Choosing validation rows.** By default, configs are scored on the last 20% of the
+rows, in the order given, without shuffling: right for rows sorted by time, wrong for
+rows sorted by class. `validation` also takes another fraction or any sklearn splitter
+with one split, such as `ShuffleSplit(n_splits=1)` or, for groups,
+`GroupShuffleSplit(n_splits=1)`. See
+[Validation and groups](docs/api.md#validation-and-groups).
 
 ## Training in steps
 
