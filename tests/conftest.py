@@ -9,6 +9,8 @@ from pathlib import Path
 
 # Before anything imports Ray: the workers use this interpreter
 os.environ.setdefault("RAY_ENABLE_UV_RUN_RUNTIME_ENV", "0")
+# They also import the made-up models
+os.environ["PYTHONPATH"] = os.path.dirname(__file__)
 
 import pytest
 from sklearn.datasets import make_classification, make_regression

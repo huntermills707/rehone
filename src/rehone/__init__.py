@@ -3,6 +3,7 @@
 from rehone._locations import MLflowConfig, RayConfig
 from rehone._steps import Resume, StepTrainingWarning
 from rehone.checks import check_steps
+from rehone.search import HoldoutSearch
 
-__all__ = ["MLflowConfig", "RayConfig", "Resume", "StepTrainingWarning",
-           "check_steps"]
+__all__ = ["HoldoutSearch", "MLflowConfig", "RayConfig", "Resume",
+           "StepTrainingWarning", "check_steps"]

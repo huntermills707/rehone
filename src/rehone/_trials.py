@@ -1,0 +1,272 @@
+"""Running trials on Ray, with configs from Optuna.
+
+Imported only once `_locations.connect` has prepared Ray.
+"""
+
+import math
+import signal
+import threading
+import warnings
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import ray
+from optuna.samplers import TPESampler
+from ray import cloudpickle, tune
+from ray.tune.schedulers import ASHAScheduler
+from ray.tune.search.optuna import OptunaSearch
+from sklearn.base import clone
+from sklearn.utils import _safe_indexing
+from sklearn.utils.validation import _num_samples
+
+from rehone._steps import StepTrainingWarning, train_steps
+
+COMPLETED, PRUNED, FAILED = "completed", "pruned", "failed"
+
+
+@dataclass(frozen=True)
+class Task:
+    """What every trial of a search shares."""
+
+    estimator: Any
+    X: Any
+    y: Any
+    training: Any  # row positions
+    validation: Any
+    scorer: Any
+    options: dict  # for `train_steps`
+    resources: dict  # for one trial, with Ray Tune's names
+
+
+@dataclass
+class TrialRecord:
+    """What one trial did."""
+
+    config: dict
+    reports: list = field(default_factory=list)  # (step or None, score)
+    complete: bool = False  # trained to full length
+    outcome: str | None = None  # None until the trial ends
+    error: str | None = None  # the traceback of a failed trial
+
+    @property
+    def steps(self):
+        return self.reports[-1][0] if self.reports else None
+
+    @property
+    def last_score(self):
+        return self.reports[-1][1] if self.reports else None
+
+    @property
+    def score(self):
+        return self.last_score if self.outcome == COMPLETED else None
+
+
+def configure(task, config):
+    """The estimator with a config, and the names of its unset `n_jobs`.
+
+    Those get the CPUs a trial reserves: for some libraries, unset means every
+    core of the machine.
+    """
+    model = clone(task.estimator).set_params(**config)
+    unset = [name for name, value in model.get_params().items()
+             if name.split("__")[-1] == "n_jobs" and value is None]
+    cpus = max(1, int(task.resources.get("cpu", 0)))
+    return model.set_params(**dict.fromkeys(unset, cpus)), unset
+
+
+def run_trial(task, config, report):
+    """Train one config, and report its score at every checkpoint."""
+    model, _ = configure(task, config)
+    X, y = (_safe_indexing(data, task.training) for data in (task.X, task.y))
+    held_out = [_safe_indexing(data, task.validation)
+                for data in (task.X, task.y)]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        checkpoints = train_steps(model, X, y, **task.options)
+    # The process that called `fit` gives them, once per search
+    messages = [str(w.message) for w in caught
+                if issubclass(w.category, StepTrainingWarning)]
+    for checkpoint in checkpoints:
+        score = float(task.scorer(checkpoint.estimator, *held_out))
+        if math.isnan(score):
+            raise ValueError("The validation score is not a number")
+        result = {"score": score, "complete": checkpoint.complete,
+                  "warnings": messages}
+        if checkpoint.step is not None:  # Ray can't compare None
+            result["step"] = checkpoint.step
+        report(result)
+
+
+class _Holder:
+    """Owns the task, so that Ray frees its memory when this actor ends.
+
+    Ray keeps what `tune.with_parameters` or `ray.put` store for as long as the
+    calling process lives.
+    """
+
+    def __init__(self, task):
+        self.reference = ray.put(task)
+
+    def get(self):
+        # In a list, or Ray would copy the task for every trial
+        return [self.reference]
+
+
+@contextmanager
+def held(task):
+    """Share a task with trials. Gives a function that fetches it."""
+    holder = ray.remote(num_cpus=0)(_Holder).remote(task)
+    try:
+        # Fails here if a worker can't load it, not in every trial
+        ray.get(holder.get.remote())
+        yield lambda: ray.get(ray.get(holder.get.remote())[0])
+    finally:
+        ray.kill(holder)
+
+
+class _Collector(tune.Callback):
+    """Follows the trials in the process that called `fit`.
+
+    Ray swallows an error raised here, so the first one is kept.
+    """
+
+    def __init__(self, on_end=None):
+        self.trials = {}
+        self.messages = []  # texts of `StepTrainingWarning`s
+        self.on_end = on_end
+        self.error = None
+
+    def __reduce__(self):
+        # Ray saves its callbacks at the storage path, which others may read,
+        # and `on_end` may know a password
+        return _Collector, ()
+
+    def on_trial_start(self, iteration, trials, trial, **info):
+        self.trials[trial.trial_id] = TrialRecord(dict(trial.config))
+
+    def on_trial_result(self, iteration, trials, trial, result, **info):
+        record = self.trials[trial.trial_id]
+        record.reports.append((result.get("step"), result["score"]))
+        self.messages += result["warnings"]
+        record.complete = result["complete"]
+
+    def on_trial_complete(self, iteration, trials, trial, **info):
+        record = self.trials[trial.trial_id]
+        # Ray may stop a trial on its last report; that one is still complete
+        record.outcome = COMPLETED if record.complete else PRUNED
+        self._end(record)
+
+    def on_trial_error(self, iteration, trials, trial, **info):
+        record = self.trials.setdefault(
+            trial.trial_id, TrialRecord(dict(trial.config)))
+        record.outcome = FAILED
+        try:
+            record.error = Path(trial.error_file).read_text()
+        except (OSError, TypeError):  # no file
+            record.error = "Unknown error"
+        self._end(record)
+
+    def _end(self, record):
+        if self.error is None and self.on_end is not None:
+            try:
+                self.on_end(record)
+            except Exception as error:
+                self.error = error
+
+
+class _StopOnError(tune.Stopper):
+    """Ends the run when the collector has an error."""
+
+    def __init__(self, collector):
+        self.collector = collector
+
+    def __call__(self, trial_id, result):
+        return False
+
+    def stop_all(self):
+        return self.collector.error is not None
+
+
+def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
+               max_concurrent_trials, pruning, storage_path, name, on_end):
+    """Run all trials. Returns their records, and the warnings they gave.
+
+    ``pruning`` holds arguments for `ASHAScheduler`, or is None. ``on_end`` is
+    called with every record as its trial ends; if it raises, the search stops
+    and the error is raised.
+    """
+    def trial(config):
+        run_trial(fetch(), config, tune.report)
+
+    # Ray's default counts trials that are still running as random ones
+    sampler = TPESampler(n_startup_trials=n_startup_trials, seed=seed,
+                         constant_liar=False)
+    collector = _Collector(on_end)
+    tuner = tune.Tuner(
+        tune.with_resources(trial, resources),
+        tune_config=tune.TuneConfig(
+            metric="score", mode="max", num_samples=n_trials,
+            search_alg=OptunaSearch(space, metric="score", mode="max",
+                                    sampler=sampler),
+            scheduler=pruning and ASHAScheduler(time_attr="step", **pruning),
+            max_concurrent_trials=max_concurrent_trials, reuse_actors=True),
+        run_config=tune.RunConfig(
+            name=name, storage_path=storage_path, callbacks=[collector],
+            stop=_StopOnError(collector)))
+    with _own_interrupt_handler():
+        tuner.fit()
+    if collector.error is not None:
+        raise collector.error
+    records = list(collector.trials.values())
+    if sum(r.outcome is not None for r in records) < n_trials:
+        raise KeyboardInterrupt  # Ray returns as if it had finished
+    return records, collector.messages
+
+
+@contextmanager
+def _own_interrupt_handler():
+    """Undo Ray's handler for Ctrl-C, which would ignore later interrupts."""
+    if threading.current_thread() is not threading.main_thread():
+        yield  # Python allows no handlers here, and Ray sets none
+        return
+    handler = signal.getsignal(signal.SIGINT)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, handler)
+
+
+def refit(fetch, config, resources):
+    """Train a config on all rows, as a Ray task with a trial's resources."""
+    amounts = dict(resources)
+    task = ray.remote(_refit).options(
+        num_cpus=amounts.pop("cpu", 0), num_gpus=amounts.pop("gpu", 0),
+        memory=amounts.pop("memory", None), resources=amounts)
+    reference = task.remote(fetch, config)
+    try:
+        # Pickled by hand: arrays that Ray returns are read-only, and take up
+        # its memory for as long as they are used
+        return cloudpickle.loads(ray.get(reference))
+    except KeyboardInterrupt:
+        ray.cancel(reference, force=True)
+        raise
+
+
+def _refit(fetch, config):
+    task = fetch()
+    model, unset = configure(task, config)
+    # Selecting rows copies them, so a stage may edit its input
+    rows = np.arange(_num_samples(task.X))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", StepTrainingWarning)
+        *_, last = train_steps(
+            model, *(_safe_indexing(data, rows) for data in (task.X, task.y)),
+            **task.options)
+    fitted = last.estimator
+    if unset:  # a user's own adapter may return another kind of model
+        unset = fitted.get_params().keys() & unset
+        fitted.set_params(**dict.fromkeys(unset))
+    return cloudpickle.dumps(fitted)

@@ -9,9 +9,9 @@
 
 ## 2. Trials
 
-- [ ] 2.1 Resolve `validation` and `groups` to one pair of index arrays (D1). Verify with tests for the default, rounding, each kind of input, an empty side, each scenario under "Bring your own splitter", and an unseeded random splitter giving all trials the same rows
-- [ ] 2.2 Add the trial: config, `n_jobs`, `train_steps`, scoring and reports, with warnings sent along (D2, D6, D9). Verify without Ray, by passing a fake report function: the steps scored, a random forest, a score that is not a number, nested `n_jobs`, and a user's own `n_jobs` kept
-- [ ] 2.3 Add the Ray and Optuna run with the callback that collects outcomes (D2, D3, D4). Verify with tests on a made-up model whose scores are known: which trials are pruned, a trial stopped on its last report counts as completed, a failed trial, pruning off, `grace_period` above `max_iter`, that Ray's memory use does not grow over three searches, that a model gives the same score in a reused process as alone, that fewer trials than `n_startup_trials` work, that the same seed gives the same configs one trial at a time, and that a failed trial does not reach Optuna as a result
+- [x] 2.1 Resolve `validation` and `groups` to one pair of index arrays (D1). Verify with tests for the default, rounding, each kind of input, an empty side, each scenario under "Bring your own splitter", and an unseeded random splitter giving all trials the same rows
+- [x] 2.2 Add the trial: config, `n_jobs`, `train_steps`, scoring and reports, with warnings sent along (D2, D6, D9). Verify without Ray, by passing a fake report function: the steps scored, a random forest, a score that is not a number, nested `n_jobs`, and a user's own `n_jobs` kept
+- [x] 2.3 Add the Ray and Optuna run with the callback that collects outcomes (D2, D3, D4). Verify with tests on a made-up model whose scores are known: which trials are pruned, a trial stopped on its last report counts as completed, a failed trial, pruning off, `grace_period` above `max_iter`, that Ray's memory use does not grow over three searches, that a model gives the same score in a reused process as alone, that fewer trials than `n_startup_trials` work, that the same seed gives the same configs one trial at a time, and that a failed trial does not reach Optuna as a result
 
 ## 3. HoldoutSearch
 

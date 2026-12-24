@@ -1,8 +1,13 @@
 """Small made-up estimators."""
 
+import os
+import time
+
 import numpy as np
 from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
 from sklearn.tree import DecisionTreeRegressor
+
+from rehone import Resume
 
 
 class MadeUpBooster(RegressorMixin, BaseEstimator):
@@ -72,3 +77,39 @@ class CountingScaler(TransformerMixin, BaseEstimator):
 
     def transform(self, X):
         return X - self.mean_
+
+
+class Scripted(RegressorMixin, BaseEstimator):
+    """A model whose score is known: `final` at full length, `early` before.
+
+    Keeps the rows it was trained on.
+    """
+
+    def __init__(self, final=0.0, early=None, length=30, fail=False, wait=0,
+                 n_jobs=None):
+        self.final = final
+        self.early = early
+        self.length = length
+        self.fail = fail
+        self.wait = wait
+        self.n_jobs = n_jobs
+
+    def fit(self, X, y, previous=None):
+        if self.fail:
+            raise RuntimeError(f"told to fail at {self.final}")
+        time.sleep(self.wait)
+        self.steps_ = self.length + (previous.steps_ if previous else 0)
+        self.X_, self.y_ = X, y
+        self.n_jobs_, self.process_ = self.n_jobs, os.getpid()
+        return self
+
+    def predict(self, X):
+        return np.zeros(len(X))
+
+    def score(self, X, y):
+        whole = self.early is None or self.steps_ >= FULL
+        return self.final if whole else self.early
+
+
+FULL = 30  # the length at which `Scripted` scores `final`
+SCRIPTED = Resume(length="length", argument="previous")
