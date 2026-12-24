@@ -140,7 +140,11 @@ RayConfig(address=None, storage_path=None)
   `uv run --env-file prod.env python train.py`.
 - **Don't put a password in `tracking_uri`.** rehone hides it, but MLflow's own errors
   show the address as given. Set `MLFLOW_TRACKING_USERNAME` and
-  `MLFLOW_TRACKING_PASSWORD` instead.
+  `MLFLOW_TRACKING_PASSWORD` instead, or use MLflow's `~/.mlflow/credentials` file:
+  then the password is in no address and no error.
+- **`RayConfig(address="auto")`** means a cluster that exists, as in Ray: the one this
+  process is connected to, else `RAY_ADDRESS`, else one on this machine. It is an error if
+  there is none. Without an address, Ray starts a local one instead.
 - **Use absolute paths** in an estimator's parameters: Ray runs each trial in a folder
   of its own.
 - **`uv run` and Ray.** Under `uv run`, Ray copies the project folder to every worker,

@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 CONFIG, ENVIRONMENT, CONNECTION, DEFAULT = (
     "config", "environment", "existing connection", "default")
 
-# The address a search connected with, and the cluster it reached: "auto" can't
-# be compared with a real address
+# The address a search connected with, and the cluster it reached: one cluster
+# can have several addresses, such as "localhost:6379"
 _own_connection = None
 
 
@@ -31,8 +31,8 @@ class MLflowConfig(_Config):
     ----------
     tracking_uri : str, optional
         The MLflow server or database. Leave credentials out: MLflow reads
-        ``MLFLOW_TRACKING_USERNAME`` and ``MLFLOW_TRACKING_PASSWORD``, and its
-        error messages show the address as given.
+        ``MLFLOW_TRACKING_USERNAME`` and ``MLFLOW_TRACKING_PASSWORD``, or
+        ``~/.mlflow/credentials``. Its errors show the address as given.
     experiment_name : str, optional
         Created if it doesn't exist.
     artifact_location : str, optional
@@ -52,8 +52,9 @@ class RayConfig(_Config):
     Parameters
     ----------
     address : str, optional
-        The Ray cluster, such as ``"auto"`` or ``"host:6379"``. ``ray://``
-        addresses are not supported.
+        The Ray cluster, such as ``"host:6379"``. ``"auto"`` means one that
+        exists, including one this process is connected to, and is an error if
+        there is none. ``ray://`` addresses are not supported.
     storage_path : str, optional
         Where Ray keeps its own files about the trials. Must be reachable from
         every machine in the cluster.
@@ -97,7 +98,8 @@ def connect(config):
     in_environment = os.environ.get("RAY_ADDRESS")
     if ray.is_initialized():
         address = ray.get_runtime_context().gcs_address
-        if wanted not in (None, address) and (
+        # In Ray, "auto" means the cluster that exists
+        if wanted not in (None, "auto", address) and (
                 _own_connection != (wanted, address)):
             raise ValueError(
                 f"RayConfig names the address {wanted!r}, but this process is "

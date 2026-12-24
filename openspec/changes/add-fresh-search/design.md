@@ -169,8 +169,8 @@ config's `artifact_location`, made absolute if it is a local path. An address is
 password or query string. If two searches create the same experiment at once, the
 loser reads the winner's.
 
-Ray: a config's address must match an existing connection, or be the address rehone
-made that connection with, since `"auto"` never equals a real address. Without a
+Ray: a config's address must match an existing connection, be the address rehone made
+that connection with, or be `"auto"`, which in Ray means the cluster that exists. Without a
 connection, the search calls `ray.init` and leaves Ray running, so a second search
 starts faster.
 

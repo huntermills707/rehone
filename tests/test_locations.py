@@ -155,6 +155,7 @@ def test_existing_connection(store, ray_cluster):
     location = connect(RayConfig())
     assert location.source == CONNECTION
     assert connect(RayConfig(location.value)) == location
+    assert connect(RayConfig("auto")) == location  # connected by the user
     with pytest.raises(ValueError, match=f"'other:1'.*{location.value}"):
         connect(RayConfig("other:1"))
     assert ray_cluster.is_initialized()

@@ -38,7 +38,9 @@ variables.
 Before the first trial, `fit` SHALL print the MLflow server, experiment, artifact
 location, Ray address and storage path, and whether each came from a config, the
 environment, an existing Ray connection or a default. Credentials inside an address SHALL NOT be printed,
-recorded, or written to the storage path.
+recorded, or written to the storage path by rehone. Errors raised by MLflow are passed on
+unchanged, and may show the address as given; the documentation SHALL name MLflow's own
+ways to log in, which keep credentials out of the address.
 
 #### Scenario: Mixed sources
 - **WHEN** the tracking address comes from a config and the rest are defaults
@@ -63,6 +65,10 @@ values, before anything is recorded.
 #### Scenario: Same address, used twice
 - **WHEN** two searches in one process use `RayConfig(address="auto")`
 - **THEN** the second uses the first one's connection, without an error
+
+#### Scenario: "auto" after the user connected
+- **WHEN** the process is already connected to Ray and `RayConfig` gives `address="auto"`
+- **THEN** the search uses that connection, and shows it as an existing connection
 
 #### Scenario: Already connected to another Ray cluster
 - **WHEN** the process is connected to one Ray cluster and `RayConfig` names another
