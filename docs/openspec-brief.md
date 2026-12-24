@@ -1,10 +1,10 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Change 1 is built. Paste this to
-begin the next one:
+Input for planning rehone in a new session. Changes 1 and 2 are built. Paste this
+to begin the next one:
 
 > Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
-> questions for change 2 with me, then propose change 2 only. Don't write code.
+> questions for change 3 with me, then propose change 3 only. Don't write code.
 
 ## What we are building
 
@@ -122,6 +122,29 @@ was close (0.849 and 0.848).
 - The core passes its tests with neither LightGBM nor XGBoost installed.
 - The step-training code stays near 200 lines. If it doesn't, stop and rethink.
 
+## Change 2: `add-fresh-search`
+
+The specs hold the behaviour. What a later change needs to know:
+
+- **`trials.json`** in the session's MLflow run holds the space and every config.
+  Its `format` is 1; reject what you can't read. Tuples are lists there, so compare
+  choices in their JSON form. A session that fails or is interrupted has one too.
+- **Sessions** are runs with the tag `rehone.session`, whose value is the search's class.
+  `rehone.data_label` holds the label.
+- **A pruned trial has no score**, only `last_score`. Seeds must come from completed
+  trials.
+- `best_estimator_` trains on all rows, including the validation rows. A challenger
+  therefore needs test data of its own.
+
+### Known traps
+
+- Optuna's TPE sampler counts running trials as random ones by default
+  (`constant_liar`), so guided search would start early. rehone turns that off.
+- MLflow prints a run's link when the run ends, with the password of the tracking
+  address in it. rehone hides that output.
+- Ray swallows errors raised in its callbacks, and its Ctrl-C handler stays behind.
+- `ray stop` ends every Ray on the machine. Tests must only end their own.
+
 ## Open questions
 
 Possible improvements are in [backlog.md](backlog.md). When a change touches the
@@ -129,16 +152,7 @@ Possible improvements are in [backlog.md](backlog.md). When a change touches the
 
 For later changes:
 
-- Do Ray and MLflow support every Python version from 3.11 on? (Change 2.)
-- Is `best_estimator_` refitted on training rows only, or training plus
-  validation? (Check what the template does and why.)
-- Which checkpoints: ASHA's rungs from `grace_period` and `reduction_factor`?
-- `n_startup_trials`: the template's 0 means no random trials before guided
-  search. What should the default be?
-- `gamma`, `param_defaults` and `policy`: parameters, or fixed behaviour? The
-  rest of the constructor is in [api.md](api.md).
 - Seeds: the best of a 4-trial session ranks as high as the best of 200. Worth
   fixing?
+- `gamma` and `param_defaults`: parameters, or fixed behaviour? (Change 3.)
 - Challenger: how large a gain counts as better on a small test set?
-- Reporting every round made trials take about 20 s for half a second of
-  training. What per-trial overhead is acceptable?

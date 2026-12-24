@@ -93,9 +93,12 @@ search.challenger(X_test, y_test)
 - **Keep:** `fit(X, y)`, `best_params_`, `best_estimator_`, `cv_results_`,
   pipelines, sklearn scorers, `model__learning_rate` names. The estimator also
   tells a warm start whether the model has changed.
-- **Decided:** 19 constructor parameters instead of 32, with the MLflow and Ray
+- **Decided:** 20 constructor parameters instead of 32, with the MLflow and Ray
   locations in two config objects. See [api.md](api.md).
-- **Proposed:** don't aim to be a complete sklearn estimator (for example,
+- **Decided:** no `policy` parameter, as it was for promotion. `gamma` and
+  `param_defaults` only matter with earlier sessions: open until
+  `add-warm-and-greedy`.
+- **Decided:** don't aim to be a complete sklearn estimator (for example,
   nested inside another search).
 
 ### Pruning
@@ -200,10 +203,10 @@ To keep that consistent:
   its own `fit` with pruning off.
 - **Decided:** training reports the length actually trained, and warns when
   `max_iter` shortens a model.
-- **Proposed:** the refit and the challenger use the same full length as the
-  trial.
-- **Proposed:** record the length actually trained, not only the configured 500,
-  and warn once when a searched length can exceed `max_iter`. In a search over
+- **Decided:** the refit uses the same full length and pruning steps as the trial.
+  **Proposed:** so does the challenger.
+- **Decided:** record the length actually trained, not only the configured 500,
+  and warn once when a searched length exceeds `max_iter`. In a search over
   100 to 500 trees, everything above 300 is the same model.
 
 An explicit `steps` always wins over detection. **Decided:** `check_steps` lets
@@ -294,6 +297,22 @@ The check used the template's `StepwisePipeline`, which ignores its own
   the session.
 - The stage must be able to transform new rows. sklearn's t-SNE cannot; UMAP
   and kernel PCA can.
+
+## Searching
+
+**Decided** in `add-fresh-search`:
+
+- **Validation:** the last 20% of the rows, in the order given, or any splitter with
+  one split. Avoiding leakage is the user's job, as in sklearn.
+- **Pruning steps:** `grace_period`, then each `reduction_factor` times the last: 10, 30,
+  90, 270, 810. Trials report only there and at full length.
+- **Random start:** 10 trials (`n_startup_trials`) of 30 (`n_trials`).
+- **The best config** is refitted on all rows, as a Ray task with a trial's resources.
+  `best_score_` still comes from the model trained on the training rows only.
+- **Failed trials** are recorded and skipped, with one warning.
+- **Overhead:** 12 trials, 4 at a time, take 2.4 s, or 0.8 s per trial and slot. The
+  final fit adds about 1.3 s, mostly to start a process.
+- **Python:** Ray, Optuna and MLflow install on 3.11 to 3.14.
 
 ## Lessons from the template
 

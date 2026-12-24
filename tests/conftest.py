@@ -107,7 +107,10 @@ def empty_database(tmp_path_factory):
     from mlflow.tracking import MlflowClient
 
     path = tmp_path_factory.mktemp("mlflow") / "mlflow.db"
-    MlflowClient(f"sqlite:///{path}").search_experiments()
+    with pytest.MonkeyPatch.context() as patch:
+        # The default experiment stores its files in the working folder
+        patch.chdir(path.parent)
+        MlflowClient(f"sqlite:///{path}").search_experiments()
     return path
 
 

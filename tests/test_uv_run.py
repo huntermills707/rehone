@@ -7,18 +7,26 @@ import sys
 
 import pytest
 
-SCRIPT = """
+SEARCH = """
 import os
+import numpy as np
+from optuna.distributions import FloatDistribution
+from rehone import HoldoutSearch, RayConfig
+from toys import SCRIPTED, Scripted
+
+assert os.environ["FROM_ENV_FILE"] == "yes"
+HoldoutSearch(Scripted(), {"final": FloatDistribution(0, 1)}, n_trials=2,
+              steps=SCRIPTED, ray_config=RayConfig(os.environ["ADDRESS"], "ray")
+              ).fit(np.zeros((20, 1)), np.zeros(20))
+print("it ran")
+"""
+TASK = """
 from rehone._locations import RayConfig, connect
 
-connect(RayConfig(os.environ.get("ADDRESS")))
+connect(RayConfig("local"))
 import ray
 
-@ray.remote
-def where():
-    return os.getcwd()
-
-print("ran in", ray.get(where.remote(), timeout=float(os.environ["WAIT"])))
+print("it ran", ray.get(ray.remote(lambda: 1).remote(), timeout=8))
 """
 
 
@@ -44,18 +52,17 @@ pytestmark = pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv")
 
 
 def test_local_ray(store, tmp_path, no_ray):
-    result = uv_run(tmp_path, SCRIPT, ADDRESS="local", WAIT="60")
-    assert "ran in" in result.stdout, result.stderr
+    result = uv_run(tmp_path, SEARCH, ADDRESS="local")
+    assert "it ran" in result.stdout, result.stderr
 
 
 def test_separate_cluster(store, tmp_path, other_cluster):
-    result = uv_run(tmp_path, SCRIPT, ADDRESS="auto", WAIT="60")
-    assert "ran in" in result.stdout, result.stderr
+    result = uv_run(tmp_path, SEARCH, ADDRESS="auto")
+    assert "it ran" in result.stdout, result.stderr
 
 
 def test_the_users_own_setting_is_kept(store, tmp_path, no_ray):
     """Also shows that the tests above would fail without rehone's setting."""
-    result = uv_run(tmp_path, SCRIPT, ADDRESS="local", WAIT="8",
-                    RAY_ENABLE_UV_RUN_RUNTIME_ENV="1")
-    assert "ran in" not in result.stdout
+    result = uv_run(tmp_path, TASK, RAY_ENABLE_UV_RUN_RUNTIME_ENV="1")
+    assert "it ran" not in result.stdout
     assert "GetTimeoutError" in result.stderr or "prod.env" in result.stderr

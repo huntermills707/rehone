@@ -30,9 +30,9 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run the "Simplest", "Imbalanced data in a pipeline" and "A library rehone doesn't know" examples from `docs/api.md` as tests, with small data. Verify that they pass for LightGBM and XGBoost
-- [ ] 5.2 Test against a separate Ray cluster and MLflow server on this machine, with an S3-style artifact store if one can run locally. Send a small wheel with a model class through `runtime_env`, as in `docs/api.md`. Verify that trials ran on that cluster, both they and the final fit could import the wheel, and `trials.json` is in the store; report plainly if S3 could not be tested
-- [ ] 5.3 Measure the overhead per trial against the prototype's 3.2 s for 12 trials. Verify that it is about one second per trial and slot, and report the number
-- [ ] 5.4 Run the full suite on 3.11 and 3.14 with the `integrations` group, and on 3.11 without it and with the lowest allowed versions, in separate environments. Verify that all three pass
-- [ ] 5.5 Count the new code without comments, docstrings and blank lines, and report it. If it is well past 550, stop and discuss
-- [ ] 5.6 Update `README.md`, `docs/openspec-brief.md` and `docs/design-notes.md` with the decisions in proposal.md. Verify that the change 2 open questions are gone and nothing left contradicts the specs
+- [x] 5.1 Run the "Simplest", "Imbalanced data in a pipeline" and "A library rehone doesn't know" examples from `docs/api.md` as tests, with small data. Verify that they pass for LightGBM and XGBoost
+- [x] 5.2 Test against a separate Ray cluster and MLflow server on this machine, with an S3-style artifact store if one can run locally. Send a small wheel with a model class through `runtime_env`, as in `docs/api.md`. Verify that trials ran on that cluster, both they and the final fit could import the wheel, and `trials.json` is in the store; report plainly if S3 could not be tested
+- [x] 5.3 Measure the overhead per trial against the prototype's 3.2 s for 12 trials. Verify that it is about one second per trial and slot, and report the number
+- [x] 5.4 Run the full suite on 3.11 and 3.14 with the `integrations` group, and on 3.11 without it and with the lowest allowed versions, in separate environments. Verify that all three pass
+- [x] 5.5 Count the new code without comments, docstrings and blank lines, and report it. If it is well past 550, stop and discuss
+- [x] 5.6 Update `README.md`, `docs/openspec-brief.md` and `docs/design-notes.md` with the decisions in proposal.md. Verify that the change 2 open questions are gone and nothing left contradicts the specs

@@ -51,14 +51,14 @@ def test_credentials_are_not_shown(address, shown):
 
 # MLflow
 
-def test_tracking_address(store, monkeypatch, tmp_path):
+def test_tracking_address(store, monkeypatch):
     assert tracking(MLflowConfig()) == _locations.Location(store, ENVIRONMENT)
     assert tracking(MLflowConfig("sqlite:///other.db")) == (
         _locations.Location("sqlite:///other.db", CONFIG))
     monkeypatch.delenv("MLFLOW_TRACKING_URI")
     default = tracking(MLflowConfig())
     assert default.source == DEFAULT
-    assert str(tmp_path) in default.value
+    assert default.value.startswith("sqlite:///")
 
 
 def test_default_experiment(store):

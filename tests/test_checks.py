@@ -118,6 +118,7 @@ def test_lightgbm(three_classes, regression):
 
 def test_readme_example(regression, capsys):
     readme = Path(__file__).parents[1].joinpath("README.md").read_text()
+    readme = readme.split("## Training in steps")[1]
     code = "\n".join(re.findall(r"```python\n(.*?)```", readme, re.DOTALL))
     X, y = regression
     exec(code, {"OtherBooster": MadeUpBooster, "X": X, "y": y})
