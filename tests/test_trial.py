@@ -56,6 +56,19 @@ def test_pruning_off_scores_once():
     assert [r["step"] for r in run(task)] == [300]
 
 
+def test_stage_that_edits_its_input():
+    """Every checkpoint is scored on the original rows."""
+    def scores(copy):
+        model = make_pipeline(StandardScaler(copy=copy), SGDClassifier(
+            loss="log_loss", random_state=0))
+        task = make_task(model, scoring="neg_log_loss", max_iter=100)
+        object.__setattr__(task, "X", X * 9 + 5)
+        return [r["score"] for r in run(task)]
+
+    assert len(scores(True)) == 4
+    assert scores(False) == scores(True)
+
+
 def test_model_without_steps():
     [report] = run(make_task(RandomForestClassifier(5)), max_depth=2)
     assert "step" not in report
@@ -102,6 +115,19 @@ def test_refit():
         _trials._refit(lambda: task, {"final": 0.5}))
     assert (len(model.X_), model.steps_) == (50, 60)
     assert (model.n_jobs_, model.n_jobs, model.length) == (2, None, 60)
+
+
+def test_refit_of_a_model_without_parameters():
+    class Bare:
+        def full_length(self, model):
+            return 5
+
+        def fit_to(self, *args):
+            return self
+
+    task = make_task(Scripted(), steps=Bare())
+    assert type(_trials.cloudpickle.loads(
+        _trials._refit(lambda: task, {}))).__name__ == "Bare"
 
 
 def test_refit_with_an_adapter_that_returns_another_model(regression):

@@ -16,14 +16,23 @@ CONFIG, ENVIRONMENT, CONNECTION, DEFAULT = (
 _own_connection = None
 
 
-@dataclass(frozen=True)
-class MLflowConfig:
+class _Config:
+    def __repr__(self):  # a search shows its parameters, also in notebooks
+        shown = (f"{name}={value and without_credentials(value)!r}"
+                 for name, value in vars(self).items())
+        return f"{type(self).__name__}({', '.join(shown)})"
+
+
+@dataclass(frozen=True, repr=False)
+class MLflowConfig(_Config):
     """Where sessions are recorded. A field left as None uses MLflow's default.
 
     Parameters
     ----------
     tracking_uri : str, optional
-        The MLflow server or database.
+        The MLflow server or database. Leave credentials out: MLflow reads
+        ``MLFLOW_TRACKING_USERNAME`` and ``MLFLOW_TRACKING_PASSWORD``, and its
+        error messages show the address as given.
     experiment_name : str, optional
         Created if it doesn't exist.
     artifact_location : str, optional
@@ -36,8 +45,8 @@ class MLflowConfig:
     artifact_location: str | None = None
 
 
-@dataclass(frozen=True)
-class RayConfig:
+@dataclass(frozen=True, repr=False)
+class RayConfig(_Config):
     """Where trials run. A field left as None uses Ray's default.
 
     Parameters
@@ -96,16 +105,17 @@ def connect(config):
                 "out to use that connection, or call ray.shutdown() first")
         return Location(address, CONNECTION)
     # Ray replaces "auto" with the variable too
-    if (in_environment if in_environment and wanted in (None, "auto")
-            else wanted or "").startswith("ray://"):
+    from_environment = in_environment and wanted in (None, "auto")
+    if (in_environment if from_environment else wanted or "").startswith(
+            "ray://"):
         raise ValueError("Ray Client addresses (ray://) are not supported. "
                          "Run the script on the cluster, for example with "
                          "`ray job submit`")
     ray.init(wanted)
     address = ray.get_runtime_context().gcs_address
     _own_connection = (wanted, address)
-    return Location(address, CONFIG if wanted else
-                    ENVIRONMENT if in_environment else DEFAULT)
+    return Location(address, ENVIRONMENT if from_environment else
+                    CONFIG if wanted else DEFAULT)
 
 
 def storage_path(config):
@@ -145,7 +155,8 @@ def experiment(config, client):
         chosen = os.environ.get("MLFLOW_EXPERIMENT_ID")
         name = os.environ.get("MLFLOW_EXPERIMENT_NAME")
         source = ENVIRONMENT if chosen or name else DEFAULT
-        if chosen and config.tracking_uri in (None, mlflow.get_tracking_uri()):
+        current = mlflow.get_tracking_uri()
+        if chosen and _plain(config.tracking_uri or current) == _plain(current):
             found = client.get_experiment(chosen)
             name = found.name
         elif not name:

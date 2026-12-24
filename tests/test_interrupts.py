@@ -23,13 +23,23 @@ folder = Path.cwd()
 class Slow(Scripted):
     def fit(self, X, y, previous=None):
         final_fit = len(X) == 50
-        if final_fit == (moment == "refit") and moment != "after":
+        if final_fit == (moment == "refit") and moment in ("trials", "refit"):
             if final_fit or self.final > 0.6:  # the others end before
                 (folder / "now").touch()
                 time.sleep(60)
         return super().fit(X, y, previous)
 
 if __name__ == "__main__":
+    if moment == "last record":  # while MLflow records the last trial
+        from rehone._recording import Session
+        add = Session.add
+
+        def interrupted(self, trial):
+            add(self, trial)
+            if len(self.trials) == 4:
+                (folder / "now").touch()
+                time.sleep(3)  # the signal arrives here
+        Session.add = interrupted
     try:
         HoldoutSearch(Slow(), {"final": FloatDistribution(0, 1)}, n_trials=4,
                       max_concurrent_trials=1 if moment == "trials" else 4,
@@ -45,7 +55,8 @@ if __name__ == "__main__":
 
 
 @pytest.mark.parametrize("moment, status, trials", [
-    ("trials", "KILLED", 1), ("refit", "KILLED", 4), ("after", "FINISHED", 4)])
+    ("trials", "KILLED", 1), ("refit", "KILLED", 4), ("last record", "KILLED", 4),
+    ("after", "FINISHED", 4)])
 def test_interrupt(moment, status, trials, store, ray_folder, tmp_path):
     (tmp_path / "script.py").write_text(SCRIPT)
     process = subprocess.Popen(

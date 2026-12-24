@@ -81,8 +81,6 @@ def run_trial(task, config, report):
     """Train one config, and report its score at every checkpoint."""
     model, _ = configure(task, config)
     X, y = (_safe_indexing(data, task.training) for data in (task.X, task.y))
-    held_out = [_safe_indexing(data, task.validation)
-                for data in (task.X, task.y)]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         checkpoints = train_steps(model, X, y, **task.options)
@@ -90,6 +88,9 @@ def run_trial(task, config, report):
     messages = [str(w.message) for w in caught
                 if issubclass(w.category, StepTrainingWarning)]
     for checkpoint in checkpoints:
+        # A fresh copy each time, as a pipeline's stage may edit its input
+        held_out = [_safe_indexing(data, task.validation)
+                    for data in (task.X, task.y)]
         score = float(task.scorer(checkpoint.estimator, *held_out))
         if math.isnan(score):
             raise ValueError("The validation score is not a number")
@@ -98,6 +99,7 @@ def run_trial(task, config, report):
         if checkpoint.step is not None:  # Ray can't compare None
             result["step"] = checkpoint.step
         report(result)
+        messages = []
 
 
 class _Holder:
@@ -138,11 +140,23 @@ class _Collector(tune.Callback):
         self.messages = []  # texts of `StepTrainingWarning`s
         self.on_end = on_end
         self.error = None
+        self.interrupted = False
 
     def __reduce__(self):
         # Ray saves its callbacks at the storage path, which others may read,
         # and `on_end` may know a password
         return _Collector, ()
+
+    def setup(self, **info):
+        # Replaces Ray's handler for Ctrl-C, set just before: Ray doesn't tell
+        # whether it was used
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGINT, self._interrupt)
+
+    def _interrupt(self, number, frame):
+        self.interrupted = True
+        # A second Ctrl-C doesn't wait for Ray to stop the trials
+        signal.signal(signal.SIGINT, signal.default_int_handler)
 
     def on_trial_start(self, iteration, trials, trial, **info):
         self.trials[trial.trial_id] = TrialRecord(dict(trial.config))
@@ -177,8 +191,8 @@ class _Collector(tune.Callback):
                 self.error = error
 
 
-class _StopOnError(tune.Stopper):
-    """Ends the run when the collector has an error."""
+class _StopEarly(tune.Stopper):
+    """Ends the run after an error in the collector, or Ctrl-C."""
 
     def __init__(self, collector):
         self.collector = collector
@@ -187,7 +201,7 @@ class _StopOnError(tune.Stopper):
         return False
 
     def stop_all(self):
-        return self.collector.error is not None
+        return self.collector.error is not None or self.collector.interrupted
 
 
 def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
@@ -215,20 +229,21 @@ def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
             max_concurrent_trials=max_concurrent_trials, reuse_actors=True),
         run_config=tune.RunConfig(
             name=name, storage_path=storage_path, callbacks=[collector],
-            stop=_StopOnError(collector)))
+            stop=_StopEarly(collector)))
     with _own_interrupt_handler():
         tuner.fit()
     if collector.error is not None:
         raise collector.error
     records = list(collector.trials.values())
-    if sum(r.outcome is not None for r in records) < n_trials:
+    ended = sum(r.outcome is not None for r in records)
+    if collector.interrupted or ended < n_trials:
         raise KeyboardInterrupt  # Ray returns as if it had finished
     return records, collector.messages
 
 
 @contextmanager
 def _own_interrupt_handler():
-    """Undo Ray's handler for Ctrl-C, which would ignore later interrupts."""
+    """Put the caller's handler for Ctrl-C back after a run."""
     if threading.current_thread() is not threading.main_thread():
         yield  # Python allows no handlers here, and Ray sets none
         return
@@ -266,7 +281,8 @@ def _refit(fetch, config):
             model, *(_safe_indexing(data, rows) for data in (task.X, task.y)),
             **task.options)
     fitted = last.estimator
-    if unset:  # a user's own adapter may return another kind of model
+    # A user's own adapter may return another kind of model
+    if unset and hasattr(fitted, "get_params"):
         unset = fitted.get_params().keys() & unset
         fitted.set_params(**dict.fromkeys(unset))
     return cloudpickle.dumps(fitted)

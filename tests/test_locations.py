@@ -9,7 +9,7 @@ import pytest
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
-from rehone import MLflowConfig, RayConfig, _locations
+from rehone import HoldoutSearch, MLflowConfig, RayConfig, _locations
 from rehone._locations import (
     CONFIG, CONNECTION, DEFAULT, ENVIRONMENT, connect, storage_path, tracking,
     without_credentials,
@@ -49,6 +49,15 @@ def test_credentials_are_not_shown(address, shown):
     assert without_credentials(address) == shown
 
 
+def test_a_search_does_not_show_credentials():
+    config = MLflowConfig("http://user:pw@h:5000", "a")
+    shown = "MLflowConfig(tracking_uri='http://***@h:5000', " \
+            "experiment_name='a', artifact_location=None)"
+    assert repr(config) == shown
+    search = HoldoutSearch(None, {}, mlflow_config=config)
+    assert "pw" not in repr(search) + search._repr_html_()
+
+
 # MLflow
 
 def test_tracking_address(store, monkeypatch):
@@ -79,6 +88,7 @@ def test_experiment_chosen_in_code_wins_over_the_name(store, monkeypatch):
     assert experiment()[:2] == ("churn", ENVIRONMENT)
     # The same server, named explicitly
     assert experiment(MLflowConfig(store))[0] == "churn"
+    assert experiment(MLflowConfig(store + "/"))[0] == "churn"
 
 
 def test_experiment_id_belongs_to_its_own_server(store, monkeypatch):

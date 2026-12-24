@@ -35,7 +35,8 @@ class HoldoutSearch(BaseEstimator):
     param_distributions : dict
         Parameter names, such as ``"model__learning_rate"`` for a pipeline's
         stage, and their Optuna distributions. Categorical choices must be
-        JSON values or tuples.
+        JSON values or tuples. Relative paths don't work: trials run in
+        another folder.
     n_trials : int
         How many configs to try.
     n_startup_trials : int
@@ -237,9 +238,11 @@ class HoldoutSearch(BaseEstimator):
             if not isinstance(value, numbers.Integral) or value < least:
                 raise ValueError(f"{name} must be a whole number of at least "
                                  f"{least}, got {value!r}")
-        if not isinstance(self.random_state, (numbers.Integral, type(None))):
-            raise ValueError("random_state must be a whole number or None, "
-                             f"got {self.random_state!r}")
+        seed = self.random_state
+        if seed is not None and not (
+                isinstance(seed, numbers.Integral) and 0 <= seed < 2**32):
+            raise ValueError("random_state must be None or a whole number from "
+                             f"0 to 2**32 - 1, got {seed!r}")
 
     def _check_model(self, space, X, y, options):
         """Try one config without training. Returns its warnings' texts."""
@@ -350,7 +353,7 @@ def _check_resources(resources):
     machines = [{short.get(name, name): amount
                  for name, amount in node["Resources"].items()}
                 for node in ray.nodes() if node["Alive"]]
-    if not any(all(machine.get(name, 0) >= amount
+    if not any(all(machine.get(name, 0) >= amount >= 0
                    for name, amount in resources.items())
                for machine in machines):
         raise ValueError(f"No machine in the Ray cluster has {resources} for "

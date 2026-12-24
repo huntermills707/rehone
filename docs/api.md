@@ -138,6 +138,11 @@ RayConfig(address=None, storage_path=None)
 - **Credentials are never config fields.** MLflow and Ray read S3 credentials from
   the environment. rehone reads no env file; load one before starting:
   `uv run --env-file prod.env python train.py`.
+- **Don't put a password in `tracking_uri`.** rehone hides it, but MLflow's own errors
+  show the address as given. Set `MLFLOW_TRACKING_USERNAME` and
+  `MLFLOW_TRACKING_PASSWORD` instead.
+- **Use absolute paths** in an estimator's parameters: Ray runs each trial in a folder
+  of its own.
 - **`uv run` and Ray.** Under `uv run`, Ray copies the project folder to every worker,
   without files in `.gitignore`. If `prod.env` is ignored, the trials wait forever. rehone
   turns this off when it connects to Ray itself. If your script imports Ray first, put

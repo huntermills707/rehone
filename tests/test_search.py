@@ -136,7 +136,8 @@ def test_all_trials_fail():
 
 
 def test_request_no_machine_can_meet():
-    for request in ({"cpu": 5}, {"cpu": 1, "gpu": 1}, {"CPU": 5}):
+    for request in ({"cpu": 5}, {"cpu": 1, "gpu": 1}, {"CPU": 5},
+                    {"cpu": -1}):
         with pytest.raises(ValueError, match="No machine"):
             scripted(resources_per_trial=request)
 

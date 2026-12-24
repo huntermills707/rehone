@@ -126,7 +126,8 @@ exists because of it.
 For every parameter named `n_jobs` whose value is `None`, including nested ones, the
 trial sets the reserved CPUs. No library is named: for sklearn models `None` means
 one core. Below one reserved CPU the value is 1. The refit does the same and sets `None` back afterwards,
-so `best_estimator_` isn't tied to the size of a trial.
+so `best_estimator_` isn't tied to the size of a trial. Models that a fitted
+meta-estimator holds inside, such as those of `BaggingClassifier`, keep the value.
 
 ### D7. Recording
 
@@ -136,7 +137,7 @@ trial ends, in one `log_batch`.
 
 Configs are also stored in `trials.json`, because MLflow keeps params as strings. The
 file carries a format number, so `add-warm-and-greedy` can reject what it can't read.
-Tuples become lists there. A reader must compare choices in their JSON form.
+Tuples become lists there, and dict keys become strings. A reader must compare choices in their JSON form.
 The search space is stored with Optuna's own JSON functions.
 
 If a write to MLflow fails during the search, the search fails: an unrecorded session
@@ -149,8 +150,10 @@ Ray pickles its callbacks into the storage path, which may be a shared bucket. T
 callback therefore pickles as an empty one (`__reduce__`), so that an MLflow password
 isn't written there.
 
-Without such an error, fewer ended trials than `n_trials` means the user pressed
-Ctrl-C: the run is marked killed and `KeyboardInterrupt` is raised. The caller's
+The callback also replaces Ray's Ctrl-C handler with one that remembers the interrupt
+and has the same stopper end the run, because Ray doesn't report it. The run is then
+marked killed and `KeyboardInterrupt` is raised. Fewer ended trials than `n_trials`
+count as an interrupt too. The caller's
 handler is saved before the trials and put back in a `finally`, so Ctrl-C also works
 during the refit, which is then cancelled with `force=True`. Outside the main thread
 there is nothing to put back: Python allows no handlers there, and Ray sets none.

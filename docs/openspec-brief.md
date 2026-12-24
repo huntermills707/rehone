@@ -127,8 +127,9 @@ was close (0.849 and 0.848).
 The specs hold the behaviour. What a later change needs to know:
 
 - **`trials.json`** in the session's MLflow run holds the space and every config.
-  Its `format` is 1; reject what you can't read. Tuples are lists there, so compare
-  choices in their JSON form. A session that fails or is interrupted has one too.
+  Its `format` is 1; reject what you can't read. Tuples are lists there, and dict keys
+  are strings (`class_weight={0: 1, 1: 5}`), so compare choices in their JSON form and
+  use the one from the space. A session that fails or is interrupted has one too.
 - **Sessions** are runs with the tag `rehone.session`, whose value is the search's class.
   `rehone.data_label` holds the label.
 - **A pruned trial has no score**, only `last_score`. Seeds must come from completed

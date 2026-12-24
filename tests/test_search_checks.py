@@ -7,7 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import ray
 from optuna.distributions import CategoricalDistribution as Choice
 from optuna.distributions import FloatDistribution as Float
 from optuna.distributions import IntDistribution as Int
@@ -58,6 +57,7 @@ def test_a_good_search_gets_as_far_as_ray():
     ({"reduction_factor": 1}, "reduction_factor .*1"),
     ({"reduction_factor": 2.5}, "reduction_factor .*2.5"),
     ({"random_state": np.random.RandomState(0)}, "random_state"),
+    ({"random_state": -1}, "random_state .*-1"),
     ({"validation": 1.5}, "validation .*1.5"),
     ({"validation": KFold(5)}, "exactly one split"),
     ({"validation": PredefinedSplit(np.zeros(40))}, "no training rows"),
