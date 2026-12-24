@@ -4,9 +4,9 @@ Uses only `MlflowClient`, so the caller's own MLflow settings stay as they are.
 """
 
 import json
-from contextlib import contextmanager, redirect_stdout
+import os
+from contextlib import contextmanager
 from importlib.metadata import version
-from io import StringIO
 from threading import Lock
 
 import sklearn
@@ -16,7 +16,8 @@ from optuna.distributions import distribution_to_json
 from sklearn.pipeline import Pipeline
 
 FORMAT = 1  # of trials.json
-_redirecting = Lock()
+NO_LINKS = "MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT"
+_changing_environment = Lock()
 
 
 @contextmanager
@@ -114,9 +115,17 @@ def model_type(estimator):
 
 def _end(client, run_id, status):
     # MLflow prints a link here, with the password of the address in it. One at a
-    # time, or searches in two threads could leave the output redirected
-    with _redirecting, redirect_stdout(StringIO()):
-        client.set_terminated(run_id, status)
+    # time, or searches in two threads could leave the variable changed
+    with _changing_environment:
+        before = os.environ.get(NO_LINKS)
+        os.environ[NO_LINKS] = "true"
+        try:
+            client.set_terminated(run_id, status)
+        finally:
+            if before is None:
+                del os.environ[NO_LINKS]
+            else:
+                os.environ[NO_LINKS] = before
 
 
 def _params(values):

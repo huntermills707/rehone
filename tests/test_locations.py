@@ -108,7 +108,7 @@ def test_experiment_chosen_in_code_wins_over_the_name(store, monkeypatch):
 
 @pytest.mark.parametrize("address, same", [
     ("http://user:pw@h:5000", True), ("http://h:5000/", True),
-    ("http://h:5001", False)])
+    ("http://h:5001", False), ("http://h:5000?options=a", False)])
 def test_a_login_does_not_make_it_another_server(address, same):
     assert (_locations._server(address)
             == _locations._server("http://h:5000")) == same

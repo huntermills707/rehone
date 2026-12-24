@@ -153,7 +153,9 @@ isn't written there.
 The callback also replaces Ray's Ctrl-C handler with one that remembers the interrupt
 and has the same stopper end the run, because Ray doesn't report it. The run is then
 marked killed and `KeyboardInterrupt` is raised. Fewer ended trials than `n_trials`
-count as an interrupt too. The caller's
+count as an interrupt too. A second Ctrl-C cuts Ray's own cleanup short. Its run then still
+holds the trials' CPUs, in a reference cycle, and the next search would wait forever:
+rehone collects the garbage at once. The caller's
 handler is saved before the trials and put back in a `finally`, so Ctrl-C also works
 during the refit, which is then cancelled with `force=True`. Outside the main thread
 there is nothing to put back: Python allows no handlers there, and Ray sets none.
@@ -164,7 +166,7 @@ Resolved once in `_locations.py`, each with its source, then passed on explicitl
 The experiment is the config's name, else `MLFLOW_EXPERIMENT_ID`, else
 `MLFLOW_EXPERIMENT_NAME`, else MLflow's `Default`. The ID comes first because
 `mlflow.set_experiment` writes it there, and MLflow itself prefers that experiment. It
-is ignored when the config names another server. A new experiment is created with the
+is ignored when the config names another server; a login doesn't make it another one. A new experiment is created with the
 config's `artifact_location`, made absolute if it is a local path. An address is printed and recorded without user name,
 password or query string. If two searches create the same experiment at once, the
 loser reads the winner's.

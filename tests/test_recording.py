@@ -1,7 +1,7 @@
 """What a search leaves behind in MLflow."""
 
 import json
-import sys
+import os
 import threading
 import time
 
@@ -212,12 +212,20 @@ def test_locations_are_printed_first(capsys):
     assert output.index("Ray storage path") < output.index("trial_")
 
 
-def test_overlapping_ends_leave_the_output_alone():
+@pytest.mark.parametrize("before", [None, "false"])
+def test_no_links_from_mlflow(before, monkeypatch):
+    """Also when two searches end a run at the same time."""
+    name = _recording.NO_LINKS
+    monkeypatch.setenv(name, before or "")
+    if before is None:
+        monkeypatch.delenv(name)
+    during = []
+
     class Client:
         def set_terminated(self, run_id, status):
             time.sleep(run_id)
+            during.append(os.environ[name])
 
-    before = sys.stdout
     threads = [threading.Thread(target=_recording._end,
                                 args=(Client(), wait, "FINISHED"))
                for wait in (0.3, 0.6)]
@@ -226,7 +234,17 @@ def test_overlapping_ends_leave_the_output_alone():
         time.sleep(0.1)
     for thread in threads:
         thread.join()
-    assert sys.stdout is before
+    assert during == ["true", "true"]
+    assert os.environ.get(name) == before
+
+
+def test_steps_are_numbers_in_the_file():
+    search = fit(Scripted(length=60), steps=SCRIPTED, n_trials=6,
+                 max_iter=np.int64(40), grace_period=np.int64(10),
+                 max_concurrent_trials=1)
+    steps = [t["steps"] for t in trials_file(search.run_id_)["trials"]]
+    assert {type(step) for step in steps} == {int}
+    assert len(set(steps)) > 1  # some pruned, some at `max_iter`
 
 
 def test_mlflow_settings_are_unchanged(store):

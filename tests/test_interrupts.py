@@ -10,13 +10,15 @@ import pytest
 from mlflow.tracking import MlflowClient
 
 SCRIPT = """
-import os, sys, time
+import os, signal, sys, time
 import numpy as np
 from pathlib import Path
 from optuna.distributions import FloatDistribution
 from rehone import HoldoutSearch, RayConfig
 from toys import SCRIPTED, Scripted
 
+# Jobs that a shell starts in the background ignore Ctrl-C otherwise
+signal.signal(signal.SIGINT, signal.default_int_handler)
 moment = sys.argv[1]
 folder = Path.cwd()
 
@@ -83,7 +85,7 @@ def test_interrupt(moment, status, trials, store, ray_folder, tmp_path):
 
 
 TWICE = """
-import os, signal, threading, time
+import os, signal, sys, threading, time
 import numpy as np
 from optuna.distributions import FloatDistribution
 from rehone import HoldoutSearch, RayConfig
@@ -92,31 +94,55 @@ import ray
 
 ray.init("local", num_cpus=2, include_dashboard=False)
 
+class Slow(Scripted):
+    def fit(self, X, y, previous=None):
+        # One of the two ends early, but not before the other has started
+        time.sleep(self.wait if self.final > 0.6 else min(self.wait, 2))
+        return Scripted(self.final).fit(X, y, previous)
+
+recording_failed = threading.Event()
+
+def broken(self, trial):
+    recording_failed.set()
+    raise OSError("the disk is full")
+
 def search(wait):
     space = {"final": FloatDistribution(0, 1)}
-    return HoldoutSearch(Scripted(wait=wait), space, n_trials=2, steps=SCRIPTED,
+    return HoldoutSearch(Slow(wait=wait), space, n_trials=2, steps=SCRIPTED,
+                         random_state=0,
                          enable_pruning=False, ray_config=RayConfig(None, "ray")
                          ).fit(np.zeros((50, 2)), np.zeros(50))
 
 def press_twice():
-    for wait in (6, 0.5):
+    recording_failed.wait(6)  # or until the trials run
+    # Python merges two signals that arrive while Ray blocks, for up to 1 s
+    for wait in (1, 1.5):
         time.sleep(wait)
         os.kill(os.getpid(), signal.SIGINT)
 
+from rehone import _locations
+_locations.connect(RayConfig())
+from rehone._recording import Session
+add = Session.add
+if sys.argv[1] == "mlflow error":
+    Session.add = broken
 threading.Thread(target=press_twice).start()
 try:
     search(60)
 except KeyboardInterrupt as error:
     kept = error  # as a notebook does
     print("interrupted", flush=True)
+Session.add = add
 search(0)
 print("searched again", flush=True)
 """
 
 
-def test_searching_again_after_a_second_interrupt(store, ray_folder, tmp_path):
+@pytest.mark.parametrize("before", ["nothing", "mlflow error"])
+def test_searching_again_after_a_second_interrupt(before, store, ray_folder,
+                                                  tmp_path):
     (tmp_path / "script.py").write_text(TWICE)
-    result = subprocess.run([sys.executable, "script.py"], timeout=50,
+    result = subprocess.run([sys.executable, "script.py", before], timeout=50,
                             capture_output=True, text=True)
     assert "interrupted" in result.stdout, result.stderr
     assert "searched again" in result.stdout, result.stderr

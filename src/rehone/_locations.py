@@ -198,7 +198,8 @@ def _absolute(path):
 
 def _server(address):
     """The address to compare: the login doesn't make it another server."""
-    return _plain(without_credentials(address)).replace("//***@", "//")
+    scheme, separator, rest = address.partition("://")
+    return _plain(scheme + separator + rest.rpartition("@")[2])
 
 
 def _plain(location):

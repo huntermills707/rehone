@@ -103,7 +103,7 @@ def run_trial(task, config, report):
         result = {"score": score, "complete": checkpoint.complete,
                   "warnings": messages}
         if checkpoint.step is not None:  # Ray can't compare None
-            result["step"] = checkpoint.step
+            result["step"] = int(checkpoint.step)  # JSON has no NumPy
         report(result)
         messages = []
 
@@ -241,6 +241,7 @@ def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
             tuner.fit()
         except KeyboardInterrupt:  # a second Ctrl-C
             collector.interrupted = True
+            collector.error = None  # its traceback holds Ray's run
     if collector.interrupted:
         # What is left of Ray's run holds the trials' CPUs, in a cycle. The next
         # search would wait for them forever
