@@ -2,10 +2,10 @@
 
 ## 1. Dependencies and locations
 
-- [ ] 1.1 Add `ray[tune]`, `optuna` and `mlflow` to the dependencies, with lower bounds that install on both 3.11 and 3.14. Verify that both resolve from wheels, the existing tests pass, and `import rehone` imports none of the three
-- [ ] 1.2 Add and export `MLflowConfig` and `RayConfig`, and resolve each location with its source, without credentials when shown (D8). Verify with tests for config, environment and default per field, and for an address with a password
-- [ ] 1.3 Find or create the experiment, and connect to Ray, with errors on conflicts. Verify with tests for each scenario under "Location configs" and "Conflicts are errors", including the same relative path and the same address used twice, and that MLflow's own settings are unchanged afterwards
-- [ ] 1.4 Make Ray work under `uv run` (D8). Verify with a small project in a temporary folder, started with `uv run --env-file` and an ignored env file, with a local Ray and with a separate Ray cluster on this machine
+- [x] 1.1 Add `ray[tune]`, `optuna` and `mlflow` to the dependencies, with lower bounds that install on both 3.11 and 3.14. Verify that both resolve from wheels, the existing tests pass, and `import rehone` imports none of the three
+- [x] 1.2 Add and export `MLflowConfig` and `RayConfig`, and resolve each location with its source, without credentials when shown (D8). Verify with tests for config, environment and default per field, and for an address with a password
+- [x] 1.3 Find or create the experiment, and connect to Ray, with errors on conflicts. Verify with tests for each scenario under "Location configs" and "Conflicts are errors", including the same relative path and the same address used twice, and that MLflow's own settings are unchanged afterwards
+- [x] 1.4 Make Ray work under `uv run` (D8). Verify with a small project in a temporary folder, started with `uv run --env-file` and an ignored env file, with a local Ray and with a separate Ray cluster on this machine
 
 ## 2. Trials
 

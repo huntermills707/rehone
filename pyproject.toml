@@ -7,7 +7,10 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
+    "mlflow>=3.9",
     "numpy",
+    "optuna>=4.6",
+    "ray[tune]>=2.55",
     "scikit-learn>=1.6",
 ]
 

@@ -331,6 +331,7 @@ def test_pipeline_whose_model_gets_a_plain_fit(three_classes):
 # Public names
 
 def test_public_names():
-    assert set(rehone.__all__) == {"Resume", "StepTrainingWarning",
-                                   "check_steps"}
+    assert set(rehone.__all__) == {
+        "MLflowConfig", "RayConfig", "Resume", "StepTrainingWarning",
+        "check_steps"}
     assert not hasattr(rehone, "train_steps")
