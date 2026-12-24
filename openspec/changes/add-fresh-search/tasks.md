@@ -15,18 +15,18 @@
 
 ## 3. HoldoutSearch
 
-- [ ] 3.1 Add and export `HoldoutSearch` with its parameters, and the checks before Ray starts (D1). Verify with tests for each scenario under "Errors before the search starts" that Ray was not started, and for `get_params`, `set_params` and `clone`
-- [ ] 3.2 Add the refit as a Ray task and the results (D5). Verify with tests: rows and length of `best_estimator_`, `n_jobs` unset again, a pruned trial with the highest score is not the best, a stage that edits its input, the caller's estimator unchanged, `neg_log_loss`, less than one CPU, searches on a DataFrame, a sparse matrix and a list of texts, a search from another thread, `cv_results_` as a DataFrame, and a pipeline
-- [ ] 3.3 Add failed-trial handling, the once-per-search warnings and the resource check (D9). Verify with tests for one and all trials failing, both warning scenarios, and a request no machine can meet
-- [ ] 3.4 Document the parameters in the docstring. For `validation` and `groups`, summarise "Validation and groups" in `docs/api.md`. Also cover `max_iter` for `partial_fit` models, how few trials complete, and reproducibility. In `docs/api.md`, mark `mode`, `parents` and `n_seeds` as not built yet. Verify that the signature in `docs/api.md` matches the code
+- [x] 3.1 Add and export `HoldoutSearch` with its parameters, and the checks before Ray starts (D1). Verify with tests for each scenario under "Errors before the search starts" that Ray was not started, and for `get_params`, `set_params` and `clone`
+- [x] 3.2 Add the refit as a Ray task and the results (D5). Verify with tests: rows and length of `best_estimator_`, `n_jobs` unset again, a pruned trial with the highest score is not the best, a stage that edits its input, the caller's estimator unchanged, `neg_log_loss`, less than one CPU, searches on a DataFrame, a sparse matrix and a list of texts, a search from another thread, `cv_results_` as a DataFrame, and a pipeline
+- [x] 3.3 Add failed-trial handling, the once-per-search warnings and the resource check (D9). Verify with tests for one and all trials failing, both warning scenarios, and a request no machine can meet
+- [x] 3.4 Document the parameters in the docstring. For `validation` and `groups`, summarise "Validation and groups" in `docs/api.md`. Also cover `max_iter` for `partial_fit` models, how few trials complete, and reproducibility. In `docs/api.md`, mark `mode`, `parents` and `n_seeds` as not built yet. Verify that the signature in `docs/api.md` matches the code
 
-- [ ] 3.5 Add a few lines to `README.md` on choosing validation rows: the default, that any sklearn splitter works, and a link to `docs/api.md`. Verify with tests that every row of the table and both splitter examples in `docs/api.md` run, and that each error they mention is raised
+- [x] 3.5 Add a few lines to `README.md` on choosing validation rows: the default, that any sklearn splitter works, and a link to `docs/api.md`. Verify with tests that every row of the table and both splitter examples in `docs/api.md` run, and that each error they mention is raised
 
 ## 4. Recording
 
-- [ ] 4.1 Record the session's run, its child runs as trials end, and `trials.json` (D7). Verify with tests that read everything back through MLflow: outcomes, scores by step, value types, `data_label`, tuples, a random forest, a pipeline's type, that an MLflow write failing on a completed, a pruned and a failed trial makes `fit` raise that error, a failed trial's error text, no password under the storage path, and that child runs exist while later trials still run
-- [ ] 4.2 Mark sessions that fail or are interrupted. Verify with tests for all trials failing and for a real interrupt signal sent to a child process during the trials, during the final fit, and after `fit` has returned
-- [ ] 4.3 Print the locations before the first trial. Verify with a test on the output, including sources and a hidden password
+- [x] 4.1 Record the session's run, its child runs as trials end, and `trials.json` (D7). Verify with tests that read everything back through MLflow: outcomes, scores by step, value types, `data_label`, tuples, a random forest, a pipeline's type, that an MLflow write failing on a completed, a pruned and a failed trial makes `fit` raise that error, a failed trial's error text, no password under the storage path, and that child runs exist while later trials still run
+- [x] 4.2 Mark sessions that fail or are interrupted. Verify with tests for all trials failing and for a real interrupt signal sent to a child process during the trials, during the final fit, and after `fit` has returned
+- [x] 4.3 Print the locations before the first trial. Verify with a test on the output, including sources and a hidden password
 
 ## 5. Integration
 
