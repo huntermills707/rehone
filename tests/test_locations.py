@@ -60,6 +60,15 @@ def test_a_search_does_not_show_credentials():
 
 # MLflow
 
+def test_mlflows_own_login_is_not_in_its_errors(store, monkeypatch):
+    monkeypatch.setenv("MLFLOW_TRACKING_USERNAME", "user")
+    monkeypatch.setenv("MLFLOW_TRACKING_PASSWORD", "pw-8c1f")
+    monkeypatch.setenv("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
+    with pytest.raises(MlflowException) as error:
+        experiment(MLflowConfig("http://127.0.0.1:9"))
+    assert "pw-8c1f" not in str(error.value)
+
+
 def test_tracking_address(store, monkeypatch):
     assert tracking(MLflowConfig()) == _locations.Location(store, ENVIRONMENT)
     assert tracking(MLflowConfig("sqlite:///other.db")) == (

@@ -37,18 +37,25 @@ variables.
 ### Requirement: Showing the locations
 Before the first trial, `fit` SHALL print the MLflow server, experiment, artifact
 location, Ray address and storage path, and whether each came from a config, the
-environment, an existing Ray connection or a default. Credentials inside an address SHALL NOT be printed,
-recorded, or written to the storage path by rehone. Errors raised by MLflow are passed on
-unchanged, and may show the address as given; the documentation SHALL name MLflow's own
-ways to log in, which keep credentials out of the address.
+environment, an existing Ray connection or a default.
 
 #### Scenario: Mixed sources
 - **WHEN** the tracking address comes from a config and the rest are defaults
 - **THEN** the printed lines say so for each of the five
 
+### Requirement: Credentials stay hidden
+rehone SHALL NOT print or record credentials inside an address, or write them to the
+storage path. Errors raised by MLflow are passed on unchanged, and may show the address as
+given. The documentation SHALL name MLflow's own ways to log in, which keep credentials
+out of the address.
+
 #### Scenario: Password in the address
 - **WHEN** the tracking address is `http://user:secret@mlflow:5000`
 - **THEN** neither `user` nor `secret` appears in the output, in MLflow or in any file under the Ray storage path
+
+#### Scenario: MLflow's own login settings
+- **WHEN** the login comes from `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD`, and the server can't be reached
+- **THEN** the error does not show the password
 
 ### Requirement: Conflicts are errors
 A location that contradicts what already exists SHALL raise an error naming both
