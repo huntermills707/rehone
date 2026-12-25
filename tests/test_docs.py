@@ -8,6 +8,7 @@ import optuna
 import pytest
 import sklearn.model_selection
 from sklearn.datasets import make_classification
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
 from toys import MadeUpBooster, Scripted
 
@@ -15,9 +16,15 @@ import rehone
 
 ROOT = Path(__file__).resolve().parents[1]
 API = (ROOT / "docs/api.md").read_text()
-TABLE = dict(re.findall(r"^\| ([^|]+?) \| `(.+?)`[^|]*\|$",
-                        API.split("### Validation and groups")[1]
-                        .split("Choosing a split that doesn't")[0], re.M))
+
+
+def table(start, end):
+    return dict(re.findall(r"^\| ([^|]+?) \| `(.+?)`[^|]*\|$",
+                           API.split(start)[1].split(end)[0], re.M))
+
+
+TABLE = table("### Validation and groups", "Choosing a split that doesn't")
+FOLDS = table("### Folds", "- **A whole number never")
 
 pytestmark = [pytest.mark.usefixtures("ray_cluster", "store"),
               pytest.mark.filterwarnings("ignore")]
@@ -37,6 +44,7 @@ def names(tmp_path, monkeypatch):
             "np": np, "X": X, "y": y, "X_new": X[:5],
             "LGBMClassifier": lightgbm.LGBMClassifier,
             "Pipeline": pipeline.Pipeline, "StandardScaler": StandardScaler,
+            "RandomForestClassifier": RandomForestClassifier,
             "RandomUnderSampler": under_sampling.RandomUnderSampler,
             "OtherBooster": MadeUpBooster,
             "customer_ids": np.arange(300) // 10,
@@ -123,8 +131,36 @@ def test_readme(names):
     exec(quick(code), names)
 
 
-def test_table_is_read():
-    assert len(TABLE) == 6
+def test_small_data(names):
+    code = example("Small data, cross-validated")
+    exec(quick(code.replace("CVSearch(", "search = CVSearch(")), names)
+    assert len(names["search"].cv_results_["split4_test_score"]) == 6
+
+
+def test_thorough_once(names):
+    names.update(X_new=names["X"], y_new=names["y"])
+    exec(quick(example("Thorough once, quick every month")), names)
+    assert len(names["quick"].cv_results_["params"]) == 3
+
+
+def test_readme_small_data(names):
+    code = re.search(r"## Small data\n.*?```python\n(.*?)```",
+                     (ROOT / "README.md").read_text(), re.S)[1]
+    exec(quick(code), names)
+    assert (names["search"].cv_results_["std_test_score"] >= 0).all()
+
+
+def test_tables_are_read():
+    assert (len(TABLE), len(FOLDS)) == (6, 6)
+
+
+@pytest.mark.parametrize("row", [r for r in FOLDS if r != "You want"])
+def test_folds_table(names, row):
+    """No Ray: `test_validation_table` shows that splitters reach it."""
+    groups = names["customer_ids"] if "groups" in row else None
+    folds = rehone.search._folds(eval(FOLDS[row], names), names["X"],
+                                 names["y"], groups, True)
+    assert len(folds) in (4, 5)
 
 
 @pytest.mark.parametrize("row", [r for r in TABLE if r not in ("Your own rule", "You want")])

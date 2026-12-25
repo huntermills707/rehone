@@ -9,8 +9,8 @@ changes. Each session can start from what earlier sessions learned:
 
 An sklearn-style interface over Ray Tune, Optuna and MLflow.
 
-**Status: early.** All three work with `HoldoutSearch`; there is no release yet. The
-plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
+**Status: early.** All three work with `HoldoutSearch` and `CVSearch`; there is no
+release yet. The plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
 [docs/design-notes.md](docs/design-notes.md) and the target API in
 [docs/api.md](docs/api.md).
 
@@ -78,6 +78,36 @@ before; `enable_pruning=True` avoids that.
 
 See [Starting from earlier sessions](docs/api.md#starting-from-earlier-sessions) for how
 configs are chosen.
+
+## Small data
+
+On small data, the score of one split depends a lot on which rows are in it. `CVSearch`
+scores every config by cross-validation instead:
+
+```python
+from rehone import CVSearch
+from sklearn.ensemble import RandomForestClassifier
+
+search = CVSearch(RandomForestClassifier(), {"max_depth": IntDistribution(2, 20)},
+                  cv=5, n_trials=30)
+search.fit(X, y)
+search.cv_results_["std_test_score"]    # how much the scores vary between folds
+```
+
+It works like `HoldoutSearch`, in all three modes, and sessions of either class can be
+parents of the other. What to know:
+
+- **Rows sorted by time:** a whole number for `cv` trains most folds on later rows than
+  they are scored on. Use `cv=TimeSeriesSplit(5)`. For groups, use `cv=GroupKFold(5)`.
+- **Length:** models train exactly as configured. In `HoldoutSearch`, `max_iter` caps them at
+  1000 steps, and with pruning on, models with `partial_fit`, such as `SGDClassifier`, train
+  exactly `max_iter` passes. So the same config may train another length there.
+- **Time:** the folds of a trial run one after another, and nothing is stopped early. Slow
+  models with many folds take long.
+- **The best score is too optimistic,** as the best of many. Hold back some rows from the
+  search, and judge `best_estimator_` on those.
+
+See [CVSearch](docs/api.md#cvsearch).
 
 ## Training in steps
 

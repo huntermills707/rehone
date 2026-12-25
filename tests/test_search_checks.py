@@ -22,7 +22,7 @@ from test_sessions import TrialRecord, record
 from toys import SCRIPTED, Scripted
 
 from rehone import (
-    HoldoutSearch, MLflowConfig, StepTrainingWarning, _locations,
+    CVSearch, HoldoutSearch, MLflowConfig, StepTrainingWarning, _locations,
 )
 
 X, Y = np.zeros((40, 2)), np.arange(40) % 2
@@ -172,11 +172,12 @@ def test_get_set_and_clone():
     assert not hasattr(copy, "predict")
 
 
-def test_documented_signature():
+@pytest.mark.parametrize("kind", [HoldoutSearch, CVSearch])
+def test_documented_signature(kind):
     text = Path(__file__, "../../docs/api.md").resolve().read_text()
-    block = re.search(r"HoldoutSearch\(\n(.*?)\n\)", text, re.S)[1]
+    block = re.search(kind.__name__ + r"\(\n(.*?)\n\)", text, re.S)[1]
     documented = dict(re.findall(r"^    (\w+)=(.*?),(?:\s|$)", block, re.M))
-    parameters = inspect.signature(HoldoutSearch).parameters
+    parameters = inspect.signature(kind).parameters
     actual = {name: repr(p.default).replace("'", '"')
               for name, p in parameters.items() if p.default is not p.empty}
     assert documented == actual

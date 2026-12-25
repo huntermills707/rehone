@@ -4,9 +4,7 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Built so far: training in steps, `HoldoutSearch` with its
-two location configs, and `find_sessions`. `challenger` and `CVSearch` don't exist
-yet.
+adds them settles. Everything is built except `challenger` (`add-challenger`).
 
 | Name | For | Added by |
 |---|---|---|
@@ -152,7 +150,7 @@ is specific to rehone:
 
 ## CVSearch
 
-Not built yet. For data too small to trust the score of a single split. Each trial trains
+For data too small to trust the score of a single split. Each trial trains
 its config once per fold, and its score is the mean over the folds.
 
 ```python
@@ -417,11 +415,21 @@ HoldoutSearch(XGBClassifier(device="cuda"), space,
               max_concurrent_trials=2).fit(X, y)
 ```
 
-**Small data, cross-validated** (not built yet)
+**Small data, cross-validated**
 
 ```python
 CVSearch(RandomForestClassifier(), {"max_depth": IntDistribution(2, 20)},
          cv=5, n_trials=30).fit(X, y)
+```
+
+**Thorough once, quick every month**
+
+```python
+space = {"max_depth": IntDistribution(2, 20)}
+thorough = CVSearch(RandomForestClassifier(), space, n_trials=30).fit(X, y)
+
+quick = HoldoutSearch(RandomForestClassifier(), space, mode="greedy",
+                      parents=[thorough.run_id_], n_seeds=3).fit(X_new, y_new)
 ```
 
 **A library rehone doesn't know**

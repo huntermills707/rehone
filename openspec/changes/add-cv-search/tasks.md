@@ -13,9 +13,9 @@
 
 ## 3. CVSearch
 
-- [ ] 3.1 Add and export `CVSearch`, with its results (D4) and docstring. Verify with tests on Ray for the scenarios under "Searching with cross-validation", "Best config over folds" and "Results over folds", for failed folds, `clone`, `n_jobs`, a search without `y`, and that mistakes are found before Ray starts and before anything is recorded. Check its signature against `docs/api.md`, as for `HoldoutSearch`
-- [ ] 3.2 Record the fold scores (D4). Verify with tests that read them back from MLflow for each scenario under "Fold scores" and "One run per session". Then remove the "not built yet" marks in `docs/api.md`, and add a short section to `README.md`. Cover rows sorted by time, model length compared with `HoldoutSearch`, slow models with many folds, and rows held back for a final check. Verify that the examples run as tests
-- [ ] 3.3 Test the modes: warm and greedy with parents of the same class, of the other one in both directions, and of both together. Verify each scenario under "Parents of either class" and "Modes with cross-validation", with four trials at once
+- [x] 3.1 Add and export `CVSearch`, with its results (D4) and docstring. Verify with tests on Ray for the scenarios under "Searching with cross-validation", "Best config over folds" and "Results over folds", for failed folds, `clone`, `n_jobs`, a search without `y`, and that mistakes are found before Ray starts and before anything is recorded. Check its signature against `docs/api.md`, as for `HoldoutSearch`
+- [x] 3.2 Record the fold scores (D4). Verify with tests that read them back from MLflow for each scenario under "Fold scores" and "One run per session". Then remove the "not built yet" marks in `docs/api.md`, and add a short section to `README.md`. Cover rows sorted by time, model length compared with `HoldoutSearch`, slow models with many folds, and rows held back for a final check. Verify that the examples run as tests
+- [x] 3.3 Test the modes: warm and greedy with parents of the same class, of the other one in both directions, and of both together. Verify each scenario under "Parents of either class" and "Modes with cross-validation", with four trials at once
 
 ## 4. Integration
 

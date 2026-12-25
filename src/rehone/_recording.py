@@ -11,6 +11,7 @@ from importlib.metadata import version
 from pathlib import Path
 from threading import Lock
 
+import numpy as np
 import sklearn
 from mlflow.entities import Metric, Param, RunTag
 from mlflow.utils.time import get_current_time_millis
@@ -74,11 +75,16 @@ class Session:
         if trial.error is not None:
             tags["rehone.error"] = trial.error[-5000:]  # the error comes last
         now = get_current_time_millis()
+        metrics = [Metric("score", score, now, step or 0)
+                   for step, score in trial.reports]
+        if trial.fold_scores is not None:
+            metrics += [Metric("fold_score", score, now, fold)
+                        for fold, score in enumerate(trial.fold_scores)]
+            metrics.append(
+                Metric("score_std", float(np.std(trial.fold_scores)), now, 0))
         run_id = self.client.create_run(self.experiment_id).info.run_id
         self.client.log_batch(
-            run_id, params=_params(trial.config),
-            metrics=[Metric("score", score, now, step or 0)
-                     for step, score in trial.reports],
+            run_id, params=_params(trial.config), metrics=metrics,
             tags=[RunTag(name, str(value)) for name, value in tags.items()])
         _end(self.client, run_id,
              "FINISHED" if trial.error is None else "FAILED")

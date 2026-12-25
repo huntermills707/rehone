@@ -10,7 +10,7 @@ from itertools import islice
 
 import numpy as np
 from scipy.stats import rankdata
-from sklearn.base import BaseEstimator, clone
+from sklearn.base import BaseEstimator, clone, is_classifier
 from sklearn.exceptions import FitFailedWarning
 from sklearn.metrics import check_scoring
 from sklearn.model_selection import check_cv
@@ -40,7 +40,8 @@ class _Search(BaseEstimator):
         raise NotImplementedError
 
     def _training(self):
-        """Options for `train_steps`, and arguments for pruning or None."""
+        """Options for `train_steps`, or None for a plain `fit`, and arguments
+        for pruning or None."""
         raise NotImplementedError
 
     def _columns(self, trials):
@@ -57,8 +58,9 @@ class _Search(BaseEstimator):
         y : array, Series or None
             The target. None for a model that needs none.
         groups : array, optional
-            One label per row, passed only to the splitter in ``validation``.
-            Never a feature. An error if ``validation`` is a fraction.
+            One label per row, passed only to the splitter in ``validation`` or
+            ``cv``. Never a feature. An error if ``validation`` is a fraction,
+            or ``cv`` a whole number.
 
         Returns
         -------
@@ -212,7 +214,8 @@ class _Search(BaseEstimator):
         for name in ("param_distributions", "mlflow_config", "ray_config",
                      "data_label", "parents"):
             del settings[name]
-        settings["enable_pruning"] = options["enable_pruning"]
+        if options is not None:
+            settings["enable_pruning"] = options["enable_pruning"]
         settings["estimator"] = describe(self.estimator)
         settings["n_rows"] = _num_samples(X)
         if len(getattr(X, "shape", ())) > 1:
@@ -395,6 +398,148 @@ class HoldoutSearch(_Search):
     def _columns(self, trials):
         return {"steps": _column(trials, "steps"),
                 "last_score": _column(trials, "last_score")}
+
+
+class CVSearch(_Search):
+    """Search for the best config of an estimator by cross-validation.
+
+    For data too small to trust the score of a single split. Each trial trains
+    its config once per fold, with a plain ``fit``, and its score is the mean
+    over the folds. No trial is stopped early. Otherwise like `HoldoutSearch`:
+    trials run on Ray, Optuna picks the configs, MLflow records the session, and
+    the best config is then trained again on all rows. Use ``best_estimator_``
+    to predict.
+
+    Parameters
+    ----------
+    estimator : estimator or Pipeline
+        The model to tune. It stays unfitted. It trains exactly as
+        configured, however long that is. LightGBM and XGBoost must have their
+        own early stopping off, as a plain ``fit`` gives them no validation
+        rows. A class of your own should inherit from sklearn's
+        ``BaseEstimator``.
+    param_distributions : dict
+        Parameter names, such as ``"model__learning_rate"`` for a pipeline's
+        stage, and their Optuna distributions. Categorical choices must be
+        JSON values or tuples. Relative paths don't work: trials run in
+        another folder.
+    n_trials : int
+        How many configs to try. In ``greedy`` mode, the number of reused
+        configs replaces it.
+    n_startup_trials : int
+        Configs are random until this many trials have ended without failing,
+        and guided by earlier results after that.
+    scoring : str or callable, optional
+        Any sklearn scorer; higher is better. None uses the model's ``score``.
+    cv : int, splitter or list
+        The folds. Each is scored on its own rows and trained on others.
+
+        - A whole number makes that many folds, without shuffling: stratified
+          ones for a classifier with binary or multiclass labels, plain ones
+          otherwise. **On rows sorted by time this leaks**, as most folds train
+          on later rows than they are scored on: use ``TimeSeriesSplit``.
+        - Any sklearn splitter, such as ``GroupKFold(5)`` with ``groups``, or an
+          object with a ``split`` method.
+        - A list of pairs of arrays of row positions.
+
+        The folds are made once, so all trials share them. A trial trains them
+        one after another, so many folds of a slow model take long.
+    random_state : int, optional
+        Seeds the choice of configs, not the model. A search repeats exactly
+        only with ``max_concurrent_trials=1`` and a seeded model, because the
+        order in which trials end changes what is tried next. A ``warm`` search
+        with the seed of its parent draws the parent's random configs again:
+        use None or another seed for new ones.
+    resources_per_trial : dict, optional
+        What each trial reserves, such as ``{"cpu": 4, "gpu": 1}``. None
+        reserves 1 CPU. Where the model's ``n_jobs`` is unset, it uses the
+        reserved CPUs.
+    max_concurrent_trials : int
+        How many trials may run at once.
+    mlflow_config : MLflowConfig, optional
+        Where sessions are recorded.
+    ray_config : RayConfig, optional
+        Where trials run.
+    data_label : str, optional
+        A label for the session, such as ``"prod"`` or ``"sample"``.
+    mode : {"fresh", "warm", "greedy"}
+        What to start from. Earlier configs are trained and scored on the
+        current data like any others.
+
+        - ``fresh`` uses no earlier session.
+        - ``warm`` tries the best earlier configs first, then searches on,
+          guided by them. ``n_trials`` counts both.
+        - ``greedy`` trains the best earlier configs only.
+    parents : list of str
+        Run IDs of earlier sessions, of this class or of `HoldoutSearch`, on the
+        MLflow server this search records to: see `find_sessions` and
+        ``run_id_``. Every parent's best config comes first, then every second
+        best, and so on; among equals, the parent listed first. Only trials that
+        completed can be reused.
+    n_seeds : int
+        The most earlier configs to reuse. Those with a value outside the
+        current space are skipped. A parameter they lack takes the estimator's
+        own value, which must lie in the space: set it on the estimator.
+
+    Attributes
+    ----------
+    best_params_ : dict
+        The config with the highest mean score.
+    best_score_ : float
+        That mean. As the best of many it is too optimistic: judge the final
+        model on rows held back from the search.
+    best_estimator_ : estimator
+        The best config, trained on all rows. It has no score of its own.
+    cv_results_ : dict
+        One entry per trial: ``params``, ``mean_test_score``,
+        ``std_test_score``, ``rank_test_score``, ``split0_test_score`` and so
+        on for every fold, and ``outcome`` (completed or failed). A trial fails
+        if any of its folds does, and then all its scores are NaN.
+    run_id_ : str
+        The session's MLflow run.
+
+    Examples
+    --------
+    ::
+
+        space = {"max_depth": IntDistribution(2, 20)}
+        search = CVSearch(RandomForestClassifier(), space, cv=5)
+        search.fit(X, y).best_estimator_.predict(X_new)
+    """
+
+    def __init__(self, estimator, param_distributions, *, n_trials=30,
+                 n_startup_trials=10, scoring=None, cv=5, random_state=None,
+                 resources_per_trial=None, max_concurrent_trials=4,
+                 mlflow_config=None, ray_config=None, data_label=None,
+                 mode="fresh", parents=(), n_seeds=5):
+        self.estimator = estimator
+        self.param_distributions = param_distributions
+        self.n_trials = n_trials
+        self.n_startup_trials = n_startup_trials
+        self.scoring = scoring
+        self.cv = cv
+        self.random_state = random_state
+        self.resources_per_trial = resources_per_trial
+        self.max_concurrent_trials = max_concurrent_trials
+        self.mlflow_config = mlflow_config
+        self.ray_config = ray_config
+        self.data_label = data_label
+        self.mode = mode
+        self.parents = parents
+        self.n_seeds = n_seeds
+
+    def _splits(self, X, y, groups):
+        return _folds(self.cv, X, y, groups, is_classifier(self.estimator))
+
+    def _training(self):
+        return None, None
+
+    def _columns(self, trials):
+        n_folds = max(len(t.fold_scores or ()) for t in trials)
+        scores = np.array([t.fold_scores or [np.nan] * n_folds for t in trials])
+        return {"std_test_score": scores.std(axis=1),
+                **{f"split{i}_test_score": fold
+                   for i, fold in enumerate(scores.T)}}
 
 
 def _check_space(param_distributions):
