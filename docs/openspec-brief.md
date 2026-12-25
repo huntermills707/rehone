@@ -1,10 +1,10 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 and 2 are built. Paste this
+Input for planning rehone in a new session. Changes 1 to 3 are built. Paste this
 to begin the next one:
 
 > Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
-> questions for change 3 with me, then propose change 3 only. Don't write code.
+> questions for change 3b with me, then propose change 3b only. Don't write code.
 
 ## What we are building
 
@@ -28,7 +28,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 - Parameter names follow the library they mirror (`max_iter`,
   `enable_pruning`). Document clashes instead of renaming.
 - Python 3.11 and later.
-- Pruning is in the core from the start, one switch, on by default.
+- Pruning is in the core from the start, one switch, on by default except in `greedy`.
 - CPU by default. A GPU is an explicit resource request passed to Ray.
 - Parent sessions are named explicitly, never discovered silently.
 - No model registry writes and no promotion.
@@ -132,8 +132,7 @@ The specs hold the behaviour. What a later change needs to know:
   use the one from the space. A session that fails or is interrupted has one too.
 - **Sessions** are runs with the tag `rehone.session`, whose value is the search's class.
   `rehone.data_label` holds the label.
-- **A pruned trial has no score**, only `last_score`. Seeds must come from completed
-  trials.
+- **A pruned trial has no score**, only `last_score`. Seeds come from completed trials.
 - `best_estimator_` trains on all rows, including the validation rows. A challenger
   therefore needs test data of its own.
 
@@ -146,6 +145,19 @@ The specs hold the behaviour. What a later change needs to know:
 - Ray swallows errors raised in its callbacks, and its Ctrl-C handler stays behind.
 - `ray stop` ends every Ray on the machine. Tests must only end their own.
 
+## Change 3: `add-warm-and-greedy`
+
+The specs hold the behaviour. What a later change needs to know:
+
+- **`_seeds.choose`** picks configs without MLflow or Ray, so `CVSearch` can use it as it
+  is. It takes the values for added parameters as a plain dict.
+- **Tags:** `rehone.mode` and `rehone.parents` on the session, and `rehone.parent` on the
+  trial of each reused config. A trial is matched by its config, not its position, since
+  with several at once a new config can start before the reused ones.
+- **`json_form`** is the one way to compare values: tuples and dict keys change in
+  `trials.json`.
+- `n_trials` and `enable_pruning` are recorded as they applied, not as they were passed.
+
 ## Open questions
 
 Possible improvements are in [backlog.md](backlog.md). When a change touches the
@@ -153,7 +165,4 @@ Possible improvements are in [backlog.md](backlog.md). When a change touches the
 
 For later changes:
 
-- Seeds: the best of a 4-trial session ranks as high as the best of 200. Worth
-  fixing?
-- `gamma` and `param_defaults`: parameters, or fixed behaviour? (Change 3.)
 - Challenger: how large a gain counts as better on a small test set?

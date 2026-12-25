@@ -1,6 +1,6 @@
 """A separate Ray cluster and MLflow server, with S3-style storage.
 
-The S3 test needs boto3 and moto, which are not in the test groups:
+The S3 tests need boto3 and moto, which are not in the test groups:
 `uv run --with boto3 --with "moto[server]" pytest tests/test_remote.py`
 """
 
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from conftest import free_port
+from mlflow.tracking import MlflowClient
 
 MODULE = """
 import ray
@@ -159,3 +160,89 @@ def test_s3(store, s3, other_cluster, mlflow_server, tmp_path):
     body = s3.get_object(Bucket="models", Key=key)["Body"].read()
     assert len(json.loads(body)["trials"]) == 4
     assert any(k.startswith(f"ray/rehone-{run_id}/") for k in keys)
+
+
+RETRAIN = """
+import sys
+mode, library, month, server, artifacts, storage = sys.argv[1:]
+
+import numpy as np
+from optuna.distributions import FloatDistribution, IntDistribution
+from rehone import (
+    HoldoutSearch, MLflowConfig, RayConfig, _recording, find_sessions)
+
+if library == "lightgbm":
+    from lightgbm import LGBMClassifier
+    model = LGBMClassifier(n_estimators=40, verbose=-1)
+else:
+    from xgboost import XGBClassifier
+    model = XGBClassifier(n_estimators=40)
+
+read_trials = _recording.read_trials
+
+def watched(client, run_id):
+    if "ray" in sys.modules:
+        print("RAY CAME FIRST")
+    trials = read_trials(client, run_id)
+    print("READ", run_id, client.get_run(run_id).info.artifact_uri)
+    return trials
+
+_recording.read_trials = watched
+
+random = np.random.default_rng(int(month))
+X = random.normal(size=(400, 4))
+y = (X[:, 0] + int(month) * X[:, 1] + random.normal(size=400) > 0).astype(int)
+where = MLflowConfig(server, "churn", artifacts or None)
+parents = find_sessions(where, "prod")
+search = HoldoutSearch(
+    model, {"learning_rate": FloatDistribution(0.01, 0.3, log=True),
+            "max_depth": IntDistribution(2, 6)},
+    n_trials=6, n_seeds=2, mode=mode, parents=parents, scoring="roc_auc",
+    # Pruning could leave the first session a single trial to reuse
+    enable_pruning=False if mode == "fresh" else None,
+    max_concurrent_trials=2, mlflow_config=where, data_label="prod",
+    ray_config=RayConfig("auto", storage)).fit(X, y)
+search.best_estimator_.predict(X)
+print("RUN", search.run_id_, len(search.cv_results_["params"]))
+"""
+
+
+@pytest.mark.parametrize("library, stored", [
+    ("lightgbm", "served"), ("lightgbm", "s3"), ("xgboost", "s3")])
+def test_retraining(library, stored, store, tmp_path, request):
+    """Three months, each a process of its own, as a scheduled job would be."""
+    pytest.importorskip(library)
+    if stored == "s3":
+        request.getfixturevalue("s3")  # before the cluster, as below
+    request.getfixturevalue("other_cluster")
+    server = request.getfixturevalue("mlflow_server")
+    artifacts, storage = (("s3://models/churn", "s3://models/ray")
+                          if stored == "s3" else ("", str(tmp_path / "files")))
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "retrain.py").write_text(RETRAIN)
+    earlier = []
+    for month, (mode, trials) in enumerate(
+            [("fresh", 6), ("warm", 6), ("greedy", 2)]):
+        result = subprocess.run(
+            [sys.executable, "code/retrain.py", mode, library, str(month),
+             f"http://user:pw-8c1f@{server}", artifacts, storage],
+            capture_output=True, text=True, timeout=100, env=dict(os.environ))
+        assert result.returncode == 0, (
+            result.stdout[-2000:] + result.stderr[-3000:])
+        assert "RAY CAME FIRST" not in result.stdout
+        assert "pw-8c1f" not in result.stdout + result.stderr
+        lines = [line.split() for line in result.stdout.splitlines()]
+        read = [line[1:] for line in lines if line[:1] == ["READ"]]
+        assert [run_id for run_id, _ in read] == earlier[::-1]
+        place = "s3://models/churn/" if stored == "s3" else "mlflow-artifacts:"
+        assert all(address.startswith(place) for _, address in read)
+        [(run_id, number)] = [line[1:] for line in lines if line[:1] == ["RUN"]]
+        assert int(number) == trials
+        origins = [run.data.tags.get("rehone.parent") for run in
+                   MlflowClient(store).search_runs(
+                       [MlflowClient(store).get_experiment_by_name(
+                           "churn").experiment_id],
+                       f"tags.mlflow.parentRunId = '{run_id}'")]
+        named = [o for o in origins if o]
+        assert len(named) == (2 if earlier else 0) and set(named) <= set(earlier)
+        earlier.append(run_id)

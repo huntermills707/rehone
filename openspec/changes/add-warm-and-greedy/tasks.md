@@ -21,7 +21,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Run fresh, then warm, then greedy with LightGBM and with XGBoost on data that changes in between, against the separate Ray cluster, MLflow server and S3-style store of the existing remote test. Verify that parents are read from that store, before Ray starts
-- [ ] 4.2 Run the full suite on 3.11 and 3.14 with the `integrations` group, and on 3.11 without it and with the lowest allowed versions. Verify that all pass
-- [ ] 4.3 Count the new code without comments, docstrings and blank lines, and report it against the guess of 150
-- [ ] 4.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 3 built, pruning on by default except in greedy, its open questions gone, the top seed coming from the first parent listed rather than the most recent, weights for parents and `param_defaults` as later ideas in `docs/backlog.md`. Verify that nothing left contradicts the specs
+- [x] 4.1 Run fresh, then warm, then greedy with LightGBM and with XGBoost on data that changes in between, against the separate Ray cluster, MLflow server and S3-style store of the existing remote test. Verify that parents are read from that store, before Ray starts
+- [x] 4.2 Run the full suite on 3.11 and 3.14 with the `integrations` group, and on 3.11 without it and with the lowest allowed versions. Verify that all pass
+- [x] 4.3 Count the new code without comments, docstrings and blank lines, and report it against the guess of 150
+- [x] 4.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 3 built, pruning on by default except in greedy, its open questions gone, the top seed coming from the first parent listed rather than the most recent, weights for parents and `param_defaults` as later ideas in `docs/backlog.md`. Verify that nothing left contradicts the specs

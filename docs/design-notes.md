@@ -62,7 +62,7 @@ gone stale.
 
 | Port | Use as reference | Leave behind |
 |---|---|---|
-| Seed ranking and age discount (`seeds.py`) | MLflow recording | Promotion |
+| Seed ranking (`seeds.py`) | MLflow recording | Promotion |
 | Search-space compatibility (`space.py`) | Ray and Optuna wiring | Library adapters, GPU placement |
 | Data fingerprint (`data.py`) | Kubernetes and remote-test scripts | Storage backends, old-format support |
 
@@ -82,7 +82,7 @@ search = HoldoutSearch(
     pipeline,
     param_distributions,
     steps=None,                  # optional: how to train in steps, if not detected
-    enable_pruning=True,         # the one switch
+    enable_pruning=None,         # the one switch; None = on, except in greedy
     mode="warm", parents=[last_run],
     n_trials=50,
 )
@@ -96,14 +96,15 @@ search.challenger(X_test, y_test)
 - **Decided:** 20 constructor parameters instead of 32, with the MLflow and Ray
   locations in two config objects. See [api.md](api.md).
 - **Decided:** no `policy` parameter, as it was for promotion. `gamma` and
-  `param_defaults` only matter with earlier sessions: open until
-  `add-warm-and-greedy`.
+  `param_defaults` were left out of `add-warm-and-greedy`; see the
+  [backlog](backlog.md).
 - **Decided:** don't aim to be a complete sklearn estimator (for example,
   nested inside another search).
 
 ### Pruning
 
-**Decided:** one switch on the search, on by default. It covers every model
+**Decided:** one switch on the search, on by default except in `greedy`, where every
+reused config trains to full length so that it can be reused again. It covers every model
 that can train in steps, boosted trees included, because a user's model may be
 slow. Anyone worried that pruning is unfair to low learning rates turns it off
 for the whole search.
@@ -220,8 +221,14 @@ Ray, and the user's estimator or hook places its own model.
 - **Decided:** parents are named explicitly, which keeps development runs on
   sample data apart from real ones.
 - **Decided:** `find_sessions(mlflow_config, data_label=...)` returns run IDs.
-- **Known weakness:** the best of a 4-trial session ranks as high as the best
-  of a 200-trial session.
+- **Decided:** session size doesn't count, so the best of a 4-trial session ranks as
+  high as the best of a 200-trial session. A good config is worth using wherever it
+  was found, and a poor session can be left out of `parents`.
+- **Decided:** configs are ordered by their rank within their session. The parent listed
+  first settles equal ranks. No discount for age.
+- **Decided:** each earlier config is checked against the current space by itself.
+  A parameter it lacks takes the estimator's own value.
+- **Decided:** no usable config is an error. A search never silently becomes a fresh one.
 
 ## Challenger instead of promotion
 
@@ -241,9 +248,10 @@ result = search.challenger(X_test, y_test, incumbent=None)
 - `incumbent=` accepts a fitted model, such as the one in production, so no
   adapter is needed.
 - This removes aliases, locks, conflict handling and retries.
-- The most recent parent's best config is already the top-ranked seed, so a
-  warm or greedy session usually retrains the incumbent anyway. It can still be
-  missing: outside the current search space, or pruned in a warm session.
+- The best config of the first parent listed is already the top-ranked seed, so a
+  warm or greedy session usually retrains the incumbent anyway, if the most recent
+  session is listed first, as `find_sessions` does. It can still be missing: outside
+  the current search space, or pruned in a warm session.
 - **Open:** how large a gain counts as better on a small test set.
 
 ## Pipelines
