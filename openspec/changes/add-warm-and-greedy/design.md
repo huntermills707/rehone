@@ -129,6 +129,10 @@ pruning off unless asked. Nothing else differs between the modes. `fit` resolves
 `enable_pruning=None` once, before the model is checked, and uses and records the result. Optuna counts reused trials towards `n_startup_trials`,
 so a warm search is guided sooner. That suits its purpose: exploit what is known.
 
+With parents, the sampler's seed is made from `random_state` and the run IDs of the parents.
+Reused configs use none of its random numbers, so with the seed alone a warm search would
+draw its parents' random configs again. Found in review.
+
 The template has its own sampler so that reused configs don't count. Left out.
 
 ### D5. Recording

@@ -154,7 +154,7 @@ def choose(parents, space, own_values, n_seeds):
     if empty:
         messages.append(
             f"No completed trials in {', '.join(empty)}. The session may still "
-            "be running, or its process was killed")
+            "be running, its process was killed, or all its trials failed")
     if not seeds:
         reasons = "\n".join(dict.fromkeys([*unfit.values(), *messages]))
         raise ValueError(f"No earlier config can be reused.\n{reasons}")
@@ -205,8 +205,7 @@ def _within(distribution, value):
                      if form is not None and json_form(choice) == form),
                     _NOTHING)
     low, high, step = distribution.low, distribution.high, distribution.step
-    # Optuna gives low + k * step, which can be just beside a bound or an integer
-    slack = 1e-8 * (step or 0)
+    slack = 1e-8 * (step or 0)  # for the rounding error of a step
     if isinstance(value, bool) or not isinstance(value, (int, float)) or (
             not low - slack <= value <= high + slack):
         return _NOTHING
@@ -214,8 +213,9 @@ def _within(distribution, value):
         steps = (value - low) / step
         if abs(steps - round(steps)) > 1e-8:  # as in Optuna
             return _NOTHING
-    value = min(max(value, low), high)
-    return round(value) if isinstance(low, int) else float(value)
+        # The same number as Optuna's: 0.1 + 5 * 0.1 is not quite 6 * 0.1
+        value = min(low + round(steps) * step, high)
+    return type(low)(value)
 
 
 def _changed(config, space, own_values):

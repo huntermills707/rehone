@@ -69,8 +69,8 @@ TEN = {i: i / 10 for i in range(12)}
     (5, Int(1, 9), 5), (5, Float(1, 9), 5.0), (5.0, Int(1, 9), 5),
     (0.25, Float(0, 1), 0.25), (0.001, Float(0.001, 0.1, log=True), 0.001),
     (0.1, Float(0.001, 0.1, log=True), 0.1), (64, Int(1, 64, log=True), 64),
-    (1, Int(1, 9), 1), (9, Int(1, 9), 9), (0.3, Float(0, 1, step=0.1), 0.3),
-    (0.7, Float(0.1, 0.9, step=0.2), 0.7), (7, Int(1, 9, step=2), 7),
+    (1, Int(1, 9), 1), (9, Int(1, 9), 9), (0.5, Float(0, 1, step=0.1), 0.5),
+    (0.5, Float(0.1, 0.9, step=0.2), 0.5), (7, Int(1, 9, step=2), 7),
     ((100, 50), Choice([(5,), (100, 50)]), (100, 50)),
     ({0: 1, 1: 5}, Choice([None, {0: 1, 1: 5}]), {0: 1, 1: 5}),
     (TEN, Choice([{0: 1}, TEN]), TEN),
@@ -281,6 +281,17 @@ def test_same_config_in_two_parents():
     assert messages == []
 
 
+def test_same_step_of_two_grids():
+    """0.6 is 0.1 + 5 * 0.1, but not 0 + 6 * 0.1."""
+    assert 0.1 + 5 * 0.1 != 6 * 0.1
+    parents = [parent("a", (1, {"x": 0.1 + 5 * 0.1})),
+               parent("b", (2, {"x": 6 * 0.1}), (1, {"x": 0.5}))]
+    seeds, messages = choose(parents, {"x": Float(0, 1, step=0.1)}, {}, 2)
+    # As Optuna gives them in the current space
+    assert [s.config["x"] for s in seeds] == [6 * 0.1, 0.5]
+    assert messages == []
+
+
 def test_configs_that_become_the_same():
     session = parent("a", (3, {"x": 1, "gone": 1}), (2, {"x": 1, "gone": 2}),
                      (1, {"x": 2, "gone": 1}))
@@ -301,6 +312,10 @@ def test_parent_without_completed_trials():
     assert "empty-1, empty-2" in message
     with pytest.raises(ValueError, match="No completed trials in empty-1"):
         picked(empty, 1)
+    failed = Parent("failed", [{"config": {"x": 1}, "outcome": "failed",
+                                "score": None, "last_score": None}])
+    with pytest.raises(ValueError, match="all its trials failed"):
+        picked([failed], 1)
 
 
 def test_each_warning_is_given_once():

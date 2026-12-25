@@ -24,7 +24,8 @@ SHALL stay unfitted and unchanged.
 ### Requirement: Choosing configs
 Configs reused from earlier sessions SHALL be proposed first. Other configs SHALL be drawn at random from the distributions until `n_startup_trials`
 trials, reused ones included, have ended without failing, and guided by earlier results after that. The
-default is 10. Failed trials SHALL NOT guide the search.
+default is 10. Failed trials SHALL NOT guide the search. A warm search with the
+`random_state` of its parents SHALL NOT draw their random configs again.
 
 #### Scenario: Fewer trials than the random start
 - **WHEN** a search runs with `n_trials=5` and the default `n_startup_trials`
@@ -33,6 +34,10 @@ default is 10. Failed trials SHALL NOT guide the search.
 #### Scenario: Repeating a search
 - **WHEN** the same search runs twice with the same integer `random_state`, one trial at a time, on a model with a fixed seed
 - **THEN** both runs try the same configs and find the same best one
+
+#### Scenario: Same seed as the parent
+- **WHEN** a fresh search and a warm one that starts from it have the same `random_state` and a continuous space
+- **THEN** the warm search's random configs differ from the fresh one's, and running it again gives the same ones
 
 #### Scenario: Warm start
 - **WHEN** a warm search reuses 5 configs, with the default `n_startup_trials` and one trial at a time

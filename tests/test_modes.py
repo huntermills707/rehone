@@ -63,6 +63,19 @@ def test_warm():
     assert random[10] != configs[10]
 
 
+def test_warm_with_the_seed_of_its_parent():
+    """New configs are new, and the search still repeats exactly."""
+    options = {"n_trials": 5, "max_concurrent_trials": 1, "random_state": 0,
+               "enable_pruning": False}
+    fresh = fit(**options)
+    options |= {"n_trials": 6, "n_seeds": 2}
+    warm = fit("warm", [fresh.run_id_], **options)
+    assert len(set(tried(fresh) + tried(warm))) == 5 + 4
+    assert tried(fit("warm", [fresh.run_id_], **options)) == tried(warm)
+    chained = fit("warm", [warm.run_id_], **options)
+    assert len(set(tried(fresh) + tried(warm) + tried(chained))) == 5 + 4 + 4
+
+
 def test_warm_with_four_trials_at_once():
     finals = [0.5, 0.4, 0.3, 0.2, 0.1]
     parent = session(*finals)
