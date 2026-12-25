@@ -26,7 +26,7 @@ HoldoutSearch(
     param_distributions,          # {"model__learning_rate": Optuna distribution}
     *,
     # Search
-    n_trials=30,
+    n_trials=30,                  # greedy uses the number of reused configs
     n_startup_trials=10,          # random trials before guided search
     scoring=None,                 # any sklearn scorer; None = the model's own
     validation=0.2,               # the last 20% of rows; or any splitter with
@@ -34,7 +34,7 @@ HoldoutSearch(
     random_state=None,            # an integer or None
     # Training
     max_iter=1000,                # most steps any model may train
-    enable_pruning=True,
+    enable_pruning=None,          # None = on, except in greedy mode
     steps=None,                   # None = detect; or Resume(...), or an adapter
     grace_period=10,              # steps before a trial can be pruned
     reduction_factor=3,           # how aggressively to prune; a whole number
@@ -49,7 +49,7 @@ HoldoutSearch(
     # Starting point: not built yet (add-warm-and-greedy)
     mode="fresh",                 # "fresh", "warm" or "greedy"
     parents=(),                   # run IDs of earlier sessions
-    n_seeds=?,                    # how many earlier configs to reuse
+    n_seeds=5,                    # how many earlier configs to reuse
 )
 ```
 
@@ -66,8 +66,8 @@ HoldoutSearch(
 - **From a thread:** call `ray.init()` in the main thread first. Otherwise Ray stops
   when your thread ends.
 - **`n_trials` by mode** (not built yet)**:** `warm` counts the reused configs, so `n_trials=20,
-  n_seeds=5` runs 5 old and 15 new. `greedy` trains exactly `n_seeds` configs, and
-  setting `n_trials` with it is an error.
+  n_seeds=5` runs 5 old and 15 new. `greedy` trains the reused configs only, at most
+  `n_seeds`, and ignores `n_trials`.
 - **`max_iter`** does not apply to a model that gets a plain `fit`. With pruning
   off, that includes models detected through `partial_fit`.
 
@@ -75,6 +75,43 @@ HoldoutSearch(
 `incumbent_score`, `is_better` and `parent_run_id`. Without `incumbent`, it
 compares against the best earlier config, refitted on the same data. It never
 writes to a model registry.
+
+### Starting from earlier sessions
+
+Not built yet.
+
+| `mode` | Trials | Pruning, unless `enable_pruning` is set |
+|---|---|---|
+| `fresh` | `n_trials` new configs | On |
+| `warm` | Up to `n_seeds` earlier configs, then new ones guided by them, `n_trials` in total | On, also for earlier configs |
+| `greedy` | Up to `n_seeds` earlier configs, nothing else | Off, so that each one trains to full length and can be reused again |
+
+Earlier configs are trained and scored on the current data like any others. Their old
+scores are only used to rank them.
+
+- **`parents`** is a list of run IDs on the MLflow server the search records to, such as
+  `find_sessions` returns or a search's `run_id_`. No other session is used. A session
+  that failed or was interrupted works too.
+- **Which configs:** only trials that completed. Every parent's best comes first, then
+  every second best, and so on, however large the session was. Among equal ranks, the
+  parent listed first goes first. The same config is used once.
+- **Fewer than `n_seeds`** usable configs give a warning. None at all is an error.
+- **Outside the current space:** a config with such a value is skipped for the next best,
+  with a warning.
+- **Added parameters** take the estimator's own value, which must be set and lie in the
+  space. If it isn't, no earlier config can be reused. A plain `XGBClassifier()` leaves
+  almost everything unset, so when you add `max_depth` to the space, also set it:
+  `XGBClassifier(max_depth=6)`.
+- **Removed parameters** also take the estimator's own value. A warning names those whose
+  earlier value was another one. A config of which nothing is left is not reused.
+- **Another model type** than the parent's gives a warning.
+- **Pruning thins out chains of sessions,** since a pruned trial can't be reused. In
+  `warm`, or in `greedy` with `enable_pruning=True`, it can also stop the config that was
+  best before.
+- **Models detected through `partial_fit`**, such as `SGDClassifier`, train with their own
+  `fit` when pruning is off. In `greedy` they can therefore train another number of passes
+  than in the parent session. `enable_pruning=True` trains them as before.
+- **Don't compare scores** of two sessions on different data.
 
 ### Validation and groups
 
@@ -170,7 +207,9 @@ RayConfig(address=None, storage_path=None)
 find_sessions(mlflow_config=None, data_label=None)   # run IDs, newest first
 ```
 
-It only lists. Parents are always passed to a search explicitly.
+It lists the finished sessions in the experiment that a search with this config would
+record to, and writes nothing to it. `artifact_location` is ignored. An experiment that
+doesn't exist gives an empty list. Parents are always passed to a search explicitly.
 
 ## Training in steps
 
