@@ -2,11 +2,14 @@
 
 import inspect
 import re
+import subprocess
+import sys
 import warnings
 from pathlib import Path
 
 import numpy as np
 import pytest
+from mlflow.tracking import MlflowClient
 from optuna.distributions import CategoricalDistribution as Choice
 from optuna.distributions import FloatDistribution as Float
 from optuna.distributions import IntDistribution as Int
@@ -15,6 +18,7 @@ from sklearn.cluster import KMeans
 from sklearn.linear_model import SGDClassifier
 from sklearn.model_selection import GroupShuffleSplit, KFold, PredefinedSplit
 from sklearn.preprocessing import StandardScaler
+from test_sessions import TrialRecord, record
 from toys import SCRIPTED, Scripted
 
 from rehone import (
@@ -104,6 +108,56 @@ def test_only_the_searched_length_counts():
             search(Scripted(length=2000)).fit(X, Y)
 
 
+@pytest.fixture
+def parent(store):
+    """An earlier session with one completed trial."""
+    return record(trials=[TrialRecord({"final": 0.5}, [(30, 1)], True,
+                                      "completed")],
+                  **{"rehone.model_type": "toys.Scripted"})
+
+
+@pytest.mark.parametrize("options, message", [
+    ({"mode": "hot"}, "fresh, warm, greedy, got 'hot'"),
+    ({"mode": "warm"}, "'warm' needs parents"),
+    ({"mode": "greedy", "parents": []}, "'greedy' needs parents"),
+    ({"parents": ["PARENT"]}, "'fresh' uses no parents"),
+    ({"mode": "warm", "parents": "PARENT"}, "must be a list"),
+    ({"mode": "warm", "parents": {"PARENT"}}, "must be a list"),
+    ({"mode": "warm", "parents": None}, "must be a list"),
+    ({"mode": "warm", "parents": [7]}, "must be a list"),
+    ({"mode": "warm", "parents": ["PARENT"], "n_seeds": 5, "n_trials": 4},
+     "n_seeds=5 .*n_trials=4"),
+    ({"mode": "greedy", "parents": ["PARENT"], "n_seeds": 0}, "n_seeds .*0"),
+    ({"mode": "greedy", "parents": ["PARENT"], "n_trials": 0}, "n_trials .*0"),
+    ({"mode": "greedy", "parents": ["PARENT", "0" * 32]},
+     "'0{32}' does not exist.*sqlite"),
+    ({"mode": "greedy", "parents": ["PARENT"], "space": {"final": Float(2, 3)}},
+     "No earlier config"),
+    ({"mode": "warm", "parents": ["PARENT"], "space": {"final": Float(2, 3)}},
+     "No earlier config"),
+])
+def test_mistakes_with_parents(options, message, parent):
+    options = {name: type(value)(parent if v == "PARENT" else v for v in value)
+               if isinstance(value, (list, set)) else value
+               for name, value in options.items()}
+    runs = len(MlflowClient().search_runs(["0"]))
+    with pytest.raises(ValueError, match=message):
+        search(**options).fit(X, Y)
+    assert len(MlflowClient().search_runs(["0"])) == runs
+
+
+def test_parents_are_read_before_ray_starts(parent):
+    for parents in ([parent], (parent,), np.array([parent])):
+        with pytest.raises(RayStarted):
+            original = search(mode="greedy", parents=parents, n_seeds=1)
+            clone(original).fit(X, Y)
+    code = ("import sys; from rehone import _locations, _seeds; "
+            "server = _locations.tracking(_locations.MLflowConfig()); "
+            f"_seeds.read_parents(['{parent}'], server, 'x'); "
+            "sys.exit('ray' in sys.modules)")
+    assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
 def test_get_set_and_clone():
     config = MLflowConfig("x")
     original = search(KMeans(3), n_trials=7, mlflow_config=config)
@@ -121,9 +175,8 @@ def test_get_set_and_clone():
 def test_documented_signature():
     text = Path(__file__, "../../docs/api.md").resolve().read_text()
     block = re.search(r"HoldoutSearch\(\n(.*?)\n\)", text, re.S)[1]
-    block = block.split("# Starting point")[0]  # not built yet
     documented = dict(re.findall(r"^    (\w+)=(.*?),(?:\s|$)", block, re.M))
     parameters = inspect.signature(HoldoutSearch).parameters
-    actual = {name: str(p.default).replace("'", '"')
+    actual = {name: repr(p.default).replace("'", '"')
               for name, p in parameters.items() if p.default is not p.empty}
     assert documented == actual

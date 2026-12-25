@@ -4,9 +4,9 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Built so far: training in steps, and `HoldoutSearch` with its
-two location configs. `mode`, `parents`, `n_seeds`, `challenger`, `CVSearch` and
-`find_sessions` don't exist yet.
+adds them settles. Built so far: training in steps, `HoldoutSearch` with its
+two location configs, and `find_sessions`. `challenger` and `CVSearch` don't exist
+yet.
 
 | Name | For | Added by |
 |---|---|---|
@@ -46,7 +46,7 @@ HoldoutSearch(
     ray_config=None,
     # Session
     data_label=None,              # e.g. "prod" or "sample"
-    # Starting point: not built yet (add-warm-and-greedy)
+    # Starting point
     mode="fresh",                 # "fresh", "warm" or "greedy"
     parents=(),                   # run IDs of earlier sessions
     n_seeds=5,                    # how many earlier configs to reuse
@@ -65,7 +65,7 @@ HoldoutSearch(
   `resources_per_trial={"cpu": 4}`.
 - **From a thread:** call `ray.init()` in the main thread first. Otherwise Ray stops
   when your thread ends.
-- **`n_trials` by mode** (not built yet)**:** `warm` counts the reused configs, so `n_trials=20,
+- **`n_trials` by mode:** `warm` counts the reused configs, so `n_trials=20,
   n_seeds=5` runs 5 old and 15 new. `greedy` trains the reused configs only, at most
   `n_seeds`, and ignores `n_trials`.
 - **`max_iter`** does not apply to a model that gets a plain `fit`. With pruning
@@ -77,8 +77,6 @@ compares against the best earlier config, refitted on the same data. It never
 writes to a model registry.
 
 ### Starting from earlier sessions
-
-Not built yet.
 
 | `mode` | Trials | Pruning, unless `enable_pruning` is set |
 |---|---|---|
@@ -306,7 +304,7 @@ where = dict(
 HoldoutSearch(pipeline, space, data_label="prod", **where).fit(X, y)
 ```
 
-**Next month: warm or greedy** (not built yet)
+**Next month: warm or greedy**
 
 ```python
 parents = find_sessions(where["mlflow_config"], data_label="prod")[:3]

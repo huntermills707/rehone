@@ -211,9 +211,11 @@ class _StopEarly(tune.Stopper):
 
 
 def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
-               max_concurrent_trials, pruning, storage_path, name, on_end):
+               max_concurrent_trials, pruning, storage_path, name, on_end,
+               first_configs=()):
     """Run all trials. Returns their records, and the warnings they gave.
 
+    ``first_configs`` are tried before any that Optuna chooses.
     ``pruning`` holds arguments for `ASHAScheduler`, or is None. ``on_end`` is
     called with every record as its trial ends; if it raises, the search stops
     and the error is raised.
@@ -230,7 +232,8 @@ def run_trials(fetch, space, resources, *, n_trials, n_startup_trials, seed,
         tune_config=tune.TuneConfig(
             metric="score", mode="max", num_samples=n_trials,
             search_alg=OptunaSearch(space, metric="score", mode="max",
-                                    sampler=sampler),
+                                    sampler=sampler,
+                                    points_to_evaluate=list(first_configs)),
             scheduler=pruning and ASHAScheduler(time_attr="step", **pruning),
             max_concurrent_trials=max_concurrent_trials, reuse_actors=True),
         run_config=tune.RunConfig(

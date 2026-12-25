@@ -9,8 +9,8 @@ changes. Each session can start from what earlier sessions learned:
 
 An sklearn-style interface over Ray Tune, Optuna and MLflow.
 
-**Status: early.** `fresh` searches work, with `HoldoutSearch`; `warm` and `greedy`
-do not exist yet. The plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
+**Status: early.** All three work with `HoldoutSearch`; there is no release yet. The
+plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
 [docs/design-notes.md](docs/design-notes.md) and the target API in
 [docs/api.md](docs/api.md).
 
@@ -39,6 +39,41 @@ rows sorted by class. `validation` also takes another fraction or any sklearn sp
 with one split, such as `ShuffleSplit(n_splits=1)` or, for groups,
 `GroupShuffleSplit(n_splits=1)`. See
 [Validation and groups](docs/api.md#validation-and-groups).
+
+## Retraining
+
+When the data has changed, start from what earlier sessions found:
+
+```python
+from rehone import find_sessions
+
+parents = find_sessions()[:3]       # run IDs, newest first
+
+# The 5 best earlier configs, then 15 new ones
+warm = HoldoutSearch(LGBMClassifier(n_estimators=300), space, mode="warm",
+                     parents=parents, n_seeds=5, n_trials=20)
+warm.fit(X_new, y_new)
+
+# The 3 best earlier configs only
+greedy = HoldoutSearch(LGBMClassifier(n_estimators=300), space, mode="greedy",
+                       parents=parents, n_seeds=3)
+greedy.fit(X_new, y_new)
+```
+
+Earlier configs are trained and scored again on the new data. The search space may have
+changed: a config that no longer fits is skipped, and an added parameter takes the
+estimator's own value, so set one that lies in the space.
+
+**Pruning** is on for `fresh` and `warm`, where it can also stop an earlier config, and
+off for `greedy`. Only trials that completed can be reused, so pruning leaves later
+sessions fewer configs to start from. `enable_pruning` overrides this in every mode.
+
+Without pruning, models that train through `partial_fit`, such as `SGDClassifier`, use
+their own `fit`. In `greedy` they may therefore train another number of passes than
+before; `enable_pruning=True` avoids that.
+
+See [Starting from earlier sessions](docs/api.md#starting-from-earlier-sessions) for how
+configs are chosen.
 
 ## Training in steps
 

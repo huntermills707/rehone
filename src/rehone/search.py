@@ -17,7 +17,7 @@ from sklearn.model_selection import check_cv
 from sklearn.utils import indexable
 from sklearn.utils.validation import _num_samples
 
-from rehone import _locations
+from rehone import _locations, _seeds
 from rehone._steps import StepTrainingWarning, train_steps
 
 
@@ -38,7 +38,8 @@ class HoldoutSearch(BaseEstimator):
         JSON values or tuples. Relative paths don't work: trials run in
         another folder.
     n_trials : int
-        How many configs to try.
+        How many configs to try. In ``greedy`` mode, the number of reused
+        configs replaces it.
     n_startup_trials : int
         Configs are random until this many trials have ended without failing,
         and guided by earlier results after that.
@@ -68,8 +69,9 @@ class HoldoutSearch(BaseEstimator):
         that train through ``partial_fit``, such as ``SGDClassifier``, train
         exactly this many passes while pruning is on, so 100 or fewer may suit
         them better. It has no effect on a model that gets a plain ``fit``.
-    enable_pruning : bool
-        Stop poor trials early.
+    enable_pruning : bool, optional
+        Stop poor trials early. None means yes, except in ``greedy`` mode, so
+        that every reused config trains to full length and can be reused again.
     steps : Resume or adapter, optional
         How the model trains in steps. None detects it.
     grace_period : int
@@ -91,6 +93,28 @@ class HoldoutSearch(BaseEstimator):
         Where trials run.
     data_label : str, optional
         A label for the session, such as ``"prod"`` or ``"sample"``.
+    mode : {"fresh", "warm", "greedy"}
+        What to start from. Earlier configs are trained and scored on the
+        current data like any others.
+
+        - ``fresh`` uses no earlier session.
+        - ``warm`` tries the best earlier configs first, then searches on,
+          guided by them. ``n_trials`` counts both. Earlier configs can be
+          pruned too.
+        - ``greedy`` trains the best earlier configs only. Without pruning,
+          models that train through ``partial_fit`` use their own ``fit``, so
+          they may train another number of passes than in the parent session;
+          ``enable_pruning=True`` trains them as before.
+    parents : list of str
+        Run IDs of earlier sessions, on the MLflow server this search records
+        to: see `find_sessions` and ``run_id_``. Every parent's best config
+        comes first, then every second best, and so on; among equals, the parent
+        listed first. **Only trials that completed can be reused**, so pruning
+        leaves fewer to choose from.
+    n_seeds : int
+        The most earlier configs to reuse. Those with a value outside the
+        current space are skipped. A parameter they lack takes the estimator's
+        own value, which must lie in the space: set it on the estimator.
 
     Attributes
     ----------
@@ -121,10 +145,11 @@ class HoldoutSearch(BaseEstimator):
 
     def __init__(self, estimator, param_distributions, *, n_trials=30,
                  n_startup_trials=10, scoring=None, validation=0.2,
-                 random_state=None, max_iter=1000, enable_pruning=True,
+                 random_state=None, max_iter=1000, enable_pruning=None,
                  steps=None, grace_period=10, reduction_factor=3,
                  resources_per_trial=None, max_concurrent_trials=4,
-                 mlflow_config=None, ray_config=None, data_label=None):
+                 mlflow_config=None, ray_config=None, data_label=None,
+                 mode="fresh", parents=(), n_seeds=5):
         self.estimator = estimator
         self.param_distributions = param_distributions
         self.n_trials = n_trials
@@ -142,6 +167,9 @@ class HoldoutSearch(BaseEstimator):
         self.mlflow_config = mlflow_config
         self.ray_config = ray_config
         self.data_label = data_label
+        self.mode = mode
+        self.parents = parents
+        self.n_seeds = n_seeds
 
     def fit(self, X, y, groups=None):
         """Search, then train the best config on all rows.
@@ -163,6 +191,10 @@ class HoldoutSearch(BaseEstimator):
         """
         # What can fail without training fails first
         self._check_numbers()
+        self._check_parents()
+        enable_pruning = self.enable_pruning
+        if enable_pruning is None:
+            enable_pruning = self.mode != "greedy"
         space = _check_space(self.param_distributions)
         X, y = indexable(X, y)
         training, validation = _split(self.validation, X, y, groups)
@@ -173,12 +205,15 @@ class HoldoutSearch(BaseEstimator):
         checkpoints = _pruning_steps(
             self.grace_period, self.reduction_factor, self.max_iter)
         options = {"max_iter": self.max_iter, "checkpoints": checkpoints,
-                   "steps": self.steps, "enable_pruning": self.enable_pruning}
+                   "steps": self.steps, "enable_pruning": enable_pruning}
         given = set()
         self._warn(self._check_model(space, X, y, options), given)
 
         ray_config = self.ray_config or _locations.RayConfig()
         mlflow_config = self.mlflow_config or _locations.MLflowConfig()
+        server = _locations.tracking(mlflow_config)
+        seeds = self._seeds(server, space) if self.mode != "fresh" else []
+        n_trials = len(seeds) if self.mode == "greedy" else self.n_trials
         address = _locations.connect(ray_config)
         # These import Ray, which `connect` prepares
         from mlflow.tracking import MlflowClient
@@ -187,7 +222,6 @@ class HoldoutSearch(BaseEstimator):
 
         resources = _check_resources(self.resources_per_trial)
         storage = _locations.storage_path(ray_config)
-        server = _locations.tracking(mlflow_config)
         task = _trials.Task(self.estimator, X, y, training, validation, scorer,
                             options, resources)
         with _trials.held(task) as fetch:
@@ -201,21 +235,26 @@ class HoldoutSearch(BaseEstimator):
             print(locations, flush=True)
             tags = {"rehone.session": type(self).__name__,
                     "rehone.model_type": _recording.model_type(self.estimator),
-                    "rehone.locations": locations}
+                    "rehone.locations": locations, "rehone.mode": self.mode}
+            if seeds:
+                tags["rehone.parents"] = ",".join(self.parents)
             if self.data_label is not None:
                 tags["rehone.data_label"] = str(self.data_label)
             with _recording.session(
                     client, experiment_id, space=space, tags=tags,
-                    settings=self._settings(X)) as session:
+                    settings={**self._settings(X), "n_trials": n_trials,
+                              "enable_pruning": enable_pruning},
+                    seeds=seeds) as session:
                 trials, messages = _trials.run_trials(
-                    fetch, space, resources, n_trials=self.n_trials,
+                    fetch, space, resources, n_trials=n_trials,
+                    first_configs=[seed.config for seed in seeds],
                     n_startup_trials=self.n_startup_trials,
                     seed=self.random_state,
                     max_concurrent_trials=int(self.max_concurrent_trials),
                     pruning={"max_t": self.max_iter,
                              "grace_period": self.grace_period,
                              "reduction_factor": self.reduction_factor}
-                    if self.enable_pruning and checkpoints else None,
+                    if enable_pruning and checkpoints else None,
                     storage_path=storage.value,
                     name=f"rehone-{session.run_id}", on_end=session.add)
                 self._warn(messages, given)
@@ -233,7 +272,8 @@ class HoldoutSearch(BaseEstimator):
     def _check_numbers(self):
         for name, least in [("n_trials", 1), ("n_startup_trials", 0),
                             ("max_concurrent_trials", 1), ("max_iter", 1),
-                            ("grace_period", 1), ("reduction_factor", 2)]:
+                            ("grace_period", 1), ("reduction_factor", 2),
+                            ("n_seeds", 1)]:
             value = getattr(self, name)
             if not isinstance(value, numbers.Integral) or value < least:
                 raise ValueError(f"{name} must be a whole number of at least "
@@ -243,6 +283,39 @@ class HoldoutSearch(BaseEstimator):
                 isinstance(seed, numbers.Integral) and 0 <= seed < 2**32):
             raise ValueError("random_state must be None or a whole number from "
                              f"0 to 2**32 - 1, got {seed!r}")
+
+    def _check_parents(self):
+        mode, parents = self.mode, self.parents
+        if mode not in _seeds.MODES:
+            raise ValueError(f"mode must be one of {', '.join(_seeds.MODES)}, "
+                             f"got {mode!r}")
+        if not isinstance(parents, (list, tuple, np.ndarray)) or not all(
+                isinstance(run_id, str) for run_id in parents):
+            raise ValueError("parents must be a list of run IDs, got "
+                             f"{parents!r}")
+        if mode == "fresh" and len(parents):
+            raise ValueError("mode='fresh' uses no parents. Use 'warm' or "
+                             "'greedy' to start from them")
+        if mode != "fresh" and not len(parents):
+            raise ValueError(f"mode={mode!r} needs parents: the run IDs of "
+                             "earlier sessions, such as find_sessions() gives")
+        if mode == "warm" and self.n_seeds > self.n_trials:
+            raise ValueError(f"n_seeds={self.n_seeds} is more than n_trials="
+                             f"{self.n_trials}, which counts the reused configs")
+
+    def _seeds(self, server, space):
+        """The configs to start from. Gives the warnings about them."""
+        from rehone._recording import model_type
+
+        parents, messages = _seeds.read_parents(
+            self.parents, server, model_type(self.estimator))
+        for message in messages:
+            warnings.warn(message, stacklevel=3)
+        seeds, messages = _seeds.choose(
+            parents, space, self.estimator.get_params(), self.n_seeds)
+        for message in messages:
+            warnings.warn(message, stacklevel=3)
+        return seeds
 
     def _check_model(self, space, X, y, options):
         """Try one config without training. Returns its warnings' texts."""
@@ -271,7 +344,7 @@ class HoldoutSearch(BaseEstimator):
 
         settings = self.get_params(deep=False)
         for name in ("param_distributions", "mlflow_config", "ray_config",
-                     "data_label"):
+                     "data_label", "parents"):
             del settings[name]
         settings["estimator"] = describe(self.estimator)
         settings["n_rows"] = _num_samples(X)

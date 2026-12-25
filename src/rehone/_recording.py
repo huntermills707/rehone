@@ -17,6 +17,8 @@ from mlflow.utils.time import get_current_time_millis
 from optuna.distributions import distribution_to_json
 from sklearn.pipeline import Pipeline
 
+from rehone._seeds import json_form
+
 FORMAT = 1  # of trials.json
 NO_LINKS = "MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT"
 PROGRESS_BAR = "MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR"
@@ -24,11 +26,11 @@ _changing_environment = Lock()
 
 
 @contextmanager
-def session(client, experiment_id, *, space, settings, tags):
+def session(client, experiment_id, *, space, settings, tags, seeds=()):
     """A run for one search. Marked as failed or killed if the block raises."""
     run = client.create_run(experiment_id, tags={
         "rehone.version": version("rehone"), **tags})
-    recorded = Session(client, experiment_id, run.info.run_id, space)
+    recorded = Session(client, experiment_id, run.info.run_id, space, seeds)
     try:
         client.log_batch(recorded.run_id, params=_params(settings))
         # Also shows, before any training, that files can be stored
@@ -50,12 +52,14 @@ def session(client, experiment_id, *, space, settings, tags):
 class Session:
     """The run of one search."""
 
-    def __init__(self, client, experiment_id, run_id, space):
+    def __init__(self, client, experiment_id, run_id, space, seeds=()):
         self.client = client
         self.experiment_id = experiment_id
         self.run_id = run_id
         self.space = space
         self.trials = []  # in the order they ended
+        # Which parent a config came from, until a trial with it has ended
+        self.origins = {json_form(s.config): s.parent for s in seeds}
 
     def add(self, trial):
         """Record a trial that has ended."""
@@ -63,6 +67,10 @@ class Session:
         steps = "unknown" if trial.steps is None else trial.steps
         tags = {"mlflow.parentRunId": self.run_id,
                 "rehone.outcome": trial.outcome, "rehone.steps": steps}
+        # By config, as a trial's position doesn't tell: several run at once
+        parent = self.origins.pop(json_form(trial.config), None)
+        if parent is not None:
+            tags["rehone.parent"] = parent
         if trial.error is not None:
             tags["rehone.error"] = trial.error[-5000:]  # the error comes last
         now = get_current_time_millis()

@@ -92,6 +92,31 @@ def test_splitter_examples(names, title):
     exec(quick(example(title)), names)
 
 
+def test_next_month(names, store):
+    """Both searches start from last month's session."""
+    names.update(X_new=names["X"], y_new=names["y"], where={
+        "mlflow_config": rehone.MLflowConfig(store, "churn")})
+    exec(quick(example("Imbalanced data in a pipeline")), names)
+    exec("HoldoutSearch(pipeline, space, data_label='prod', n_trials=4, "
+         "enable_pruning=False, **where).fit(X, y)", names)
+    exec(quick(example("Next month: warm or greedy")), names)
+    assert len(names["parents"]) == 1
+    assert len(names["warm"].cv_results_["params"]) == 6
+    assert len(names["greedy"].cv_results_["params"]) == 3
+
+
+def test_readme_retraining(names):
+    blocks = dict(re.findall(r"## (Searching|Retraining)\n.*?```python\n(.*?)```",
+                             (ROOT / "README.md").read_text(), re.S))
+    names.update(X_new=names["X"], y_new=names["y"])
+    exec(quick(blocks["Searching"].replace("search.best_estimator_", "#")),
+         names)
+    exec(quick(blocks["Retraining"]), names)
+    assert names["parents"] == [names["search"].run_id_]
+    assert len(names["warm"].cv_results_["params"]) == 6
+    assert 1 <= len(names["greedy"].cv_results_["params"]) <= 3
+
+
 def test_readme(names):
     code = re.search(r"## Searching\n\n```python\n(.*?)```",
                      (ROOT / "README.md").read_text(), re.S)[1]

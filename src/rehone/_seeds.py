@@ -11,6 +11,7 @@ from scipy.stats import rankdata
 
 from rehone import _locations
 
+MODES = ("fresh", "warm", "greedy")
 _NOTHING = object()  # None can be a value
 
 

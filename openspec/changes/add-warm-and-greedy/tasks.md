@@ -14,10 +14,10 @@
 
 ## 3. Modes
 
-- [ ] 3.1 Add `mode`, `parents` and `n_seeds` to `HoldoutSearch`, `enable_pruning=None`, and their checks. Verify with tests for each scenario under "Mistakes with parents are errors", that Ray was not started and no session recorded, for `parents` as a NumPy array and as a set, and that `clone` works. Update `test_documented_signature`, which skips these parameters so far
-- [ ] 3.2 Pass the configs to Optuna, and set the number of trials and the pruning for greedy (D4). Verify with tests on a made-up model: each scenario under "Modes", "Pruning by mode" and "Fewer configs than asked for", the warm scenario under "Choosing configs", tuples reaching the model, and that a fresh search with a seed tries the same configs as before
-- [ ] 3.3 Record mode, parents, origins and the number of trials that applied (D5). Verify with tests that read them back from MLflow, with 4 trials at once, in a space so small that guided search repeats a reused config, and for a chain of fresh, warm and greedy sessions. Then remove the "not built yet" marks in `docs/api.md`
-- [ ] 3.4 Document the parameters in the docstring, and add a short "Retraining" section to `README.md`. Cover pruning in each mode, that only completed trials can be reused, and that `partial_fit` models may train another length in greedy. Verify that the "Next month: warm or greedy" example in `docs/api.md` and the one in the README run as tests
+- [x] 3.1 Add `mode`, `parents` and `n_seeds` to `HoldoutSearch`, `enable_pruning=None`, and their checks. Verify with tests for each scenario under "Mistakes with parents are errors", that Ray was not started and no session recorded, for `parents` as a NumPy array and as a set, and that `clone` works. Update `test_documented_signature`, which skips these parameters so far
+- [x] 3.2 Pass the configs to Optuna, and set the number of trials and the pruning for greedy (D4). Verify with tests on a made-up model: each scenario under "Modes", "Pruning by mode" and "Fewer configs than asked for", the warm scenario under "Choosing configs", tuples reaching the model, and that a fresh search with a seed tries the same configs as before
+- [x] 3.3 Record mode, parents, origins and the number of trials that applied (D5). Verify with tests that read them back from MLflow, with 4 trials at once, in a space so small that guided search repeats a reused config, and for a chain of fresh, warm and greedy sessions. Then remove the "not built yet" marks in `docs/api.md`
+- [x] 3.4 Document the parameters in the docstring, and add a short "Retraining" section to `README.md`. Cover pruning in each mode, that only completed trials can be reused, and that `partial_fit` models may train another length in greedy. Verify that the "Next month: warm or greedy" example in `docs/api.md` and the one in the README run as tests
 
 ## 4. Integration
 
