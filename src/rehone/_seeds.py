@@ -136,7 +136,9 @@ def choose(parents, space, own_values, n_seeds):
         fitted, reasons = _fit(config, space, own_values)
         if fitted is None:
             skipped += 1
-            unfit |= {n: r for n, r in reasons.items() if n not in unfit}
+            for name, reason in reasons.items():
+                # Two kinds: an earlier value, or the estimator's own
+                unfit.setdefault((name, name in config), reason)
             continue
         form = json_form(fitted)
         if form in seeds:
@@ -158,7 +160,8 @@ def choose(parents, space, own_values, n_seeds):
         raise ValueError(f"No earlier config can be reused.\n{reasons}")
     if skipped:
         messages.append("Skipped earlier configs outside the current search "
-                        f"space: {skipped}, because of {_names(unfit)}")
+                        f"space: {skipped}, because of "
+                        f"{_names(dict.fromkeys(name for name, _ in unfit))}")
     if len(seeds) < n_seeds:
         messages.append(f"The parents have only {len(seeds)} of {n_seeds} "
                         "configs to reuse")
@@ -201,14 +204,18 @@ def _within(distribution, value):
         return next((choice for choice in distribution.choices
                      if form is not None and json_form(choice) == form),
                     _NOTHING)
+    low, high, step = distribution.low, distribution.high, distribution.step
+    # Optuna gives low + k * step, which can be just beside a bound or an integer
+    slack = 1e-8 * (step or 0)
     if isinstance(value, bool) or not isinstance(value, (int, float)) or (
-            not distribution.low <= value <= distribution.high):
+            not low - slack <= value <= high + slack):
         return _NOTHING
-    if distribution.step is not None:
-        steps = (value - distribution.low) / distribution.step
+    if step is not None:
+        steps = (value - low) / step
         if abs(steps - round(steps)) > 1e-8:  # as in Optuna
             return _NOTHING
-    return type(distribution.low)(value)
+    value = min(max(value, low), high)
+    return round(value) if isinstance(low, int) else float(value)
 
 
 def _changed(config, space, own_values):

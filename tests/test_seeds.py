@@ -87,7 +87,21 @@ def test_values_that_fit(value, distribution, expected):
         assert any(result is choice for choice in distribution.choices)
 
 
+@pytest.mark.parametrize("value, distribution, expected", [
+    (0.1 + 6 * 0.1, Float(0.1, 0.7, step=0.1), 0.7),
+    (3 * 0.1, Float(0, 0.3, step=0.1), 0.3),
+    (0.1 + 7 * 0.7, Float(5, 20, step=1), 5.0),
+    (0.1 + 7 * 0.7, Int(0, 20), 5), (0.1 + 7 * 0.7, Int(5, 20), 5)])
+def test_rounding_errors_of_a_step(value, distribution, expected):
+    """Optuna gives low + k * step, which can be next to the number meant."""
+    assert value != expected
+    result = fit_value(value, distribution)
+    assert result == expected and type(result) is type(expected)
+
+
 @pytest.mark.parametrize("value, distribution", [
+    (0.7 + 1e-12, Float(0.1, 0.7)), (float("nan"), Float(0, 1, step=0.1)),
+    (float("inf"), Float(0, 1, step=0.1)), (0.8, Float(0, 0.7, step=0.1)),
     (0.3, Float(0.01, 0.1)), (10, Int(1, 9)), (0, Int(1, 9)),
     (2.5, Int(1, 9)), (4, Int(1, 9, step=2)), (0.25, Float(0, 1, step=0.1)),
     (True, Int(0, 9)), (False, Float(0, 1)), (None, Int(1, 9)),
@@ -165,6 +179,20 @@ def test_error_lists_every_parameter():
     message = refused({"x": 10}, space, a=None)
     assert all(f"{name!r}" in message for name in space)
     assert "has no value. Set it" in message
+
+
+def test_error_gives_both_reasons_for_a_parameter():
+    """One parent has a value outside the space, the other has none."""
+    parents = [parent("a", (1, {"x": 1, "depth": 50})), parent("b", (1, {"x": 1}))]
+    space = {"x": Int(0, 9), "depth": Int(2, 20)}
+    with pytest.raises(ValueError) as error:
+        choose(parents, space, {"depth": None}, 1)
+    assert "earlier values such as 50" in str(error.value)
+    assert "has None, which" in str(error.value)
+    assert "Set it on the estimator" in str(error.value)
+    parents.append(parent("c", (1, {"x": 1, "depth": 5})))
+    _, [message] = choose(parents, space, {"depth": None}, 1)
+    assert message.endswith(": 2, because of 'depth'")
 
 
 @pytest.mark.parametrize("library, model, added", [

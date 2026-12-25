@@ -96,14 +96,14 @@ def test_greedy(at_once):
 
 
 @pytest.mark.parametrize("mode, enable_pruning", [
-    ("greedy", True), ("warm", None), ("warm", False)])
+    ("greedy", None), ("greedy", True), ("warm", None), ("warm", False)])
 def test_pruning(mode, enable_pruning):
     parent = session(0.9, 0.1, 0.2)
     search = fit(mode, [parent], n_seeds=3, n_trials=3,
                  enable_pruning=enable_pruning, max_concurrent_trials=1)
     assert tried(search) == [0.9, 0.1, 0.2]
     outcomes = list(search.cv_results_["outcome"])
-    pruned = enable_pruning is not False
+    pruned = mode == "warm" if enable_pruning is None else enable_pruning
     assert outcomes == ["completed"] + ["pruned" if pruned else "completed"] * 2
     params = mlflow.get_run(search.run_id_).data.params
     assert params["enable_pruning"] == str(pruned)
