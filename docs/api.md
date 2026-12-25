@@ -104,8 +104,11 @@ scores are only used to rank them.
   `XGBClassifier(max_depth=6)`.
 - **Removed parameters** also take the estimator's own value. A warning names those whose
   earlier value was another one. A config of which nothing is left is not reused.
-- **`random_state`** can stay the same from one session to the next: a `warm` search also
-  seeds its new configs with `parents`, so it doesn't draw theirs again.
+- **`random_state`** means the same in every mode: the same seed draws the same random
+  configs. A `warm` search with its parent's seed therefore tries the parent's random
+  configs again, and may train a reused one twice. For new ones, leave it at `None`, or use
+  a seed such as `int(time.time())`, which is recorded with the session, so that you can
+  repeat the search.
 - **Another model type** than the parent's gives a warning.
 - **Pruning thins out chains of sessions,** since a pruned trial can't be reused. In
   `warm`, or in `greedy` with `enable_pruning=True`, it can also stop the config that was

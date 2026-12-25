@@ -5,7 +5,6 @@ import math
 import numbers
 import re
 import warnings
-import zlib
 from fractions import Fraction
 from itertools import islice
 
@@ -64,7 +63,8 @@ class HoldoutSearch(BaseEstimator):
         Seeds the choice of configs, not the model. A search repeats exactly
         only with ``max_concurrent_trials=1`` and a seeded model, because the
         order in which trials end changes what is tried next. A ``warm`` search
-        draws other configs than its parents did with the same seed.
+        with the seed of its parent draws the parent's random configs again:
+        use None or another seed for new ones.
     max_iter : int
         The most steps a model may train: trees, epochs or passes over the
         data. A model configured to be shorter keeps its own length. Models
@@ -216,11 +216,6 @@ class HoldoutSearch(BaseEstimator):
         server = _locations.tracking(mlflow_config)
         seeds = self._seeds(server, space) if self.mode != "fresh" else []
         n_trials = len(seeds) if self.mode == "greedy" else self.n_trials
-        random_state = self.random_state
-        if seeds and random_state is not None:
-            # With its parents' seed, a search would draw their configs again
-            random_state = zlib.crc32(
-                f"{random_state} {' '.join(self.parents)}".encode())
         address = _locations.connect(ray_config)
         # These import Ray, which `connect` prepares
         from mlflow.tracking import MlflowClient
@@ -256,7 +251,7 @@ class HoldoutSearch(BaseEstimator):
                     fetch, space, resources, n_trials=n_trials,
                     first_configs=[seed.config for seed in seeds],
                     n_startup_trials=self.n_startup_trials,
-                    seed=random_state,
+                    seed=self.random_state,
                     max_concurrent_trials=int(self.max_concurrent_trials),
                     pruning={"max_t": self.max_iter,
                              "grace_period": self.grace_period,

@@ -65,18 +65,15 @@ def test_warm():
 
 
 def test_warm_with_the_seed_of_its_parent():
-    """New configs are new, and the search still repeats exactly."""
-    options = {"n_trials": 5, "max_concurrent_trials": 1, "random_state": 0,
+    """It draws the same random configs; another seed, or none, gives new ones."""
+    options = {"n_trials": 5, "max_concurrent_trials": 1,
                "enable_pruning": False}
     fresh = fit(**options)
-    options |= {"n_trials": 6, "n_seeds": 2}
-    warm = fit("warm", [fresh.run_id_], **options)
-    assert len(set(tried(fresh) + tried(warm))) == 5 + 4
-    assert tried(fit("warm", [fresh.run_id_], **options)) == tried(warm)
-    other = fit("warm", [fresh.run_id_], **{**options, "random_state": 1})
-    assert set(tried(other)) & set(tried(warm)) == set(tried(warm)[:2])
-    both = fit("warm", [fresh.run_id_, warm.run_id_], **options)
-    assert len(set(tried(fresh) + tried(warm) + tried(both))) == 5 + 4 + 4
+    options |= {"mode": "warm", "parents": [fresh.run_id_], "n_seeds": 2}
+    assert tried(fit(**options))[2:] == tried(fresh)[:3]
+    for seed in (1, None):
+        warm = tried(fit(**options, random_state=seed))
+        assert set(warm) & set(tried(fresh)) == set(warm[:2])
 
 
 def test_warm_with_four_trials_at_once():
