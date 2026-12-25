@@ -5,7 +5,7 @@
 ### Requirement: Pruning by mode
 In a search that can prune, unless the user sets it, pruning SHALL be on for `fresh` and `warm`, and off for `greedy`.
 A value set by the user SHALL apply in every mode. With pruning on, reused configs SHALL be
-pruned like any others. The session SHALL record whether pruning was on.
+pruned like any others. The session of a search that can prune SHALL record whether pruning was on.
 
 #### Scenario: Greedy by default
 - **WHEN** a greedy search reuses 5 configs, and `enable_pruning` is not set
@@ -21,7 +21,7 @@ pruned like any others. The session SHALL record whether pruning was on.
 
 #### Scenario: Cross-validated search
 - **WHEN** a cross-validated search runs in any mode
-- **THEN** no trial is pruned
+- **THEN** no trial is pruned, and its session records nothing about pruning
 
 ## ADDED Requirements
 

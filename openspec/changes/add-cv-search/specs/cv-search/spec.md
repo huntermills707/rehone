@@ -36,7 +36,9 @@ what concerns the parameters it doesn't have.
 own class, or a list of pairs of row index arrays. The default is 5. A whole number SHALL
 mean stratified folds for a classifier with binary or multiclass labels and plain ones
 otherwise, without shuffling. The folds SHALL be made once per search, so that every trial
-uses the same ones. `fit` SHALL pass `groups` to a splitter.
+uses the same ones. `fit` SHALL pass `groups` to a splitter. The kinds of input, the reading of
+index arrays as row positions, and the errors about `groups` SHALL be as for `validation` in
+`holdout-search`.
 
 #### Scenario: Classifier
 - **WHEN** a classifier is searched with the default `cv`
@@ -62,6 +64,18 @@ uses the same ones. `fit` SHALL pass `groups` to a splitter.
 - **WHEN** `fit` gets `groups` while `cv` is a whole number
 - **THEN** an error says that it ignores groups, and names a splitter that uses them
 
+#### Scenario: Groups that don't fit
+- **WHEN** `groups` does not have one label per row, or `cv` is a group splitter and `fit` gets no `groups`
+- **THEN** an error says so before Ray starts and before anything is recorded
+
+#### Scenario: Kinds of input
+- **WHEN** `X` is an array, a DataFrame whose index doesn't start at 0, a sparse matrix, or a list of texts for a pipeline with a vectorizer
+- **THEN** the search works, and gives the model the same kind of input
+
+#### Scenario: Precomputed kernel
+- **WHEN** the estimator is `SVC(kernel="precomputed")` and `X` is a square kernel matrix
+- **THEN** every fold gets the matching rows and columns, as in sklearn
+
 #### Scenario: Not usable
 - **WHEN** `cv` is 1, gives no split, or gives one with an empty side
 - **THEN** an error says so before Ray starts and before anything is recorded
@@ -84,13 +98,17 @@ score is not a number, the trial SHALL fail.
 - **WHEN** the estimator is an `SGDClassifier` with `early_stopping=True`
 - **THEN** every fold uses it, without an error
 
+#### Scenario: Early stopping that needs validation rows
+- **WHEN** the estimator is an `XGBClassifier` with `early_stopping_rounds=5`, or a LightGBM model with its own early stopping on
+- **THEN** an error names the parameter, before Ray starts and before anything is recorded
+
 #### Scenario: One fold fails
 - **WHEN** a config raises an error in the third of five folds
 - **THEN** the trial is recorded as failed with that error, its other folds don't count, and the search goes on
 
 #### Scenario: Stage that edits its input
 - **WHEN** a pipeline's stage changes `X` in place
-- **THEN** every fold still gets the original rows
+- **THEN** every fold still gets the original rows, and the caller's `X` is unchanged
 
 ### Requirement: Best config over folds
 The best config SHALL be the one with the highest mean score. The system SHALL then train it
