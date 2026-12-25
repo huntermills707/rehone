@@ -141,13 +141,9 @@ def tracking(config):
                     if os.environ.get("MLFLOW_TRACKING_URI") else DEFAULT)
 
 
-def experiment(config, client):
-    """Find or create the experiment.
-
-    Returns its ID, and the locations of the experiment and its artifacts.
-    """
+def find_experiment(config, client):
+    """The experiment, or None if it doesn't exist, and its location."""
     import mlflow
-    from mlflow.exceptions import MlflowException
 
     found = None
     name, source = config.experiment_name, CONFIG
@@ -164,11 +160,22 @@ def experiment(config, client):
             name = found.name
         elif not name:
             name, source = "Default", DEFAULT
+    return (found or client.get_experiment_by_name(name),
+            Location(name, source))
 
+
+def experiment(config, client):
+    """Find or create the experiment.
+
+    Returns its ID, and the locations of the experiment and its artifacts.
+    """
+    from mlflow.exceptions import MlflowException
+
+    found, location = find_experiment(config, client)
+    name = location.value
     wanted = config.artifact_location
     if wanted is not None:
         wanted = _absolute(wanted)
-    found = found or client.get_experiment_by_name(name)
     if found is None:
         try:
             client.create_experiment(name, artifact_location=wanted)
@@ -184,7 +191,7 @@ def experiment(config, client):
             f"MLflowConfig names {without_credentials(wanted)!r}. The location "
             "is fixed when an experiment is created: leave it out, or use "
             "another experiment_name")
-    return (found.experiment_id, Location(name, source),
+    return (found.experiment_id, location,
             Location(found.artifact_location,
                      DEFAULT if wanted is None else CONFIG))
 

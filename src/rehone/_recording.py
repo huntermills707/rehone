@@ -5,8 +5,10 @@ Uses only `MlflowClient`, so the caller's own MLflow settings stay as they are.
 
 import json
 import os
+import tempfile
 from contextlib import contextmanager
 from importlib.metadata import version
+from pathlib import Path
 from threading import Lock
 
 import sklearn
@@ -17,6 +19,7 @@ from sklearn.pipeline import Pipeline
 
 FORMAT = 1  # of trials.json
 NO_LINKS = "MLFLOW_SUPPRESS_PRINTING_URL_TO_STDOUT"
+PROGRESS_BAR = "MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR"
 _changing_environment = Lock()
 
 
@@ -113,19 +116,41 @@ def model_type(estimator):
     return f"{kind.__module__}.{kind.__qualname__}"
 
 
-def _end(client, run_id, status):
-    # MLflow prints a link here, with the password of the address in it. One at a
-    # time, or searches in two threads could leave the variable changed
-    with _changing_environment:
-        before = os.environ.get(NO_LINKS)
-        os.environ[NO_LINKS] = "true"
+def read_trials(client, run_id):
+    """The content of a session's trials.json: None if it has none, and an empty
+    dict if it can't be read."""
+    if "trials.json" not in {f.path for f in client.list_artifacts(run_id)}:
+        return None
+    with (tempfile.TemporaryDirectory() as folder,
+          _environment(PROGRESS_BAR, "false")):
+        path = client.download_artifacts(run_id, "trials.json", folder)
         try:
-            client.set_terminated(run_id, status)
+            content = json.loads(Path(path).read_text())
+        except ValueError:
+            content = None
+    return content if isinstance(content, dict) else {}
+
+
+def _end(client, run_id, status):
+    # MLflow prints a link here, with the password of the address in it
+    with _environment(NO_LINKS, "true"):
+        client.set_terminated(run_id, status)
+
+
+@contextmanager
+def _environment(name, value):
+    """Set a variable for a moment. One at a time, or searches in two threads
+    could leave it changed."""
+    with _changing_environment:
+        before = os.environ.get(name)
+        os.environ[name] = value
+        try:
+            yield
         finally:
             if before is None:
-                del os.environ[NO_LINKS]
+                del os.environ[name]
             else:
-                os.environ[NO_LINKS] = before
+                os.environ[name] = before
 
 
 def _params(values):

@@ -1,10 +1,15 @@
-"""Choosing configs from earlier sessions."""
+"""Finding earlier sessions, and choosing configs from them.
+
+MLflow is imported only when used.
+"""
 
 import json
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 import numpy as np
 from scipy.stats import rankdata
+
+from rehone import _locations
 
 _NOTHING = object()  # None can be a value
 
@@ -21,6 +26,93 @@ class Seed(NamedTuple):
 
     config: dict
     parent: str  # the run ID
+
+
+def find_sessions(mlflow_config=None, data_label=None):
+    """List earlier sessions, for the ``parents`` of a search.
+
+    Only finished sessions, in the experiment that a search with this config
+    would record to. It isn't created if it doesn't exist.
+
+    Parameters
+    ----------
+    mlflow_config : MLflowConfig, optional
+        Where the sessions were recorded. ``artifact_location`` is ignored.
+    data_label : str, optional
+        List only sessions with this label.
+
+    Returns
+    -------
+    list of str
+        Their run IDs, newest first.
+
+    Examples
+    --------
+    ::
+
+        parents = find_sessions(data_label="prod")[:3]
+        HoldoutSearch(model, space, mode="warm", parents=parents).fit(X, y)
+    """
+    from mlflow.tracking import MlflowClient
+
+    config = mlflow_config or _locations.MLflowConfig()
+    client = MlflowClient(_locations.tracking(config).value)
+    experiment, _ = _locations.find_experiment(config, client)
+    if experiment is None:
+        return []
+    runs, token = [], None
+    while token != "":
+        page = client.search_runs(
+            [experiment.experiment_id],
+            "tags.`rehone.session` LIKE '%' and attributes.status = 'FINISHED'",
+            order_by=["attributes.start_time DESC"], page_token=token)
+        runs += page
+        token = page.token or ""
+    # Compared here, as a label may hold quotes
+    return [run.info.run_id for run in runs if data_label is None
+            or run.data.tags.get("rehone.data_label") == str(data_label)]
+
+
+def read_parents(run_ids, server, model_type):
+    """Read earlier sessions from an MLflow server, given as a `Location`.
+
+    Returns them, and texts of warnings about them.
+    """
+    from mlflow.exceptions import MlflowException
+    from mlflow.tracking import MlflowClient
+
+    from rehone import _recording
+
+    client = MlflowClient(server.value)
+    parents, types = [], []
+    for run_id in run_ids:
+        def mistake(problem):
+            return ValueError(f"The parent {run_id!r} {problem}. MLflow server: "
+                              f"{server}")
+
+        try:
+            tags = client.get_run(run_id).data.tags
+        except MlflowException as error:
+            if error.error_code not in ("RESOURCE_DOES_NOT_EXIST",
+                                        "INVALID_PARAMETER_VALUE"):
+                raise
+            raise mistake("does not exist") from None
+        if "rehone.session" not in tags:
+            raise mistake("is not a rehone session")
+        content = _recording.read_trials(client, run_id)
+        if content is None:
+            raise mistake("has no trials.json")
+        if content.get("format") != _recording.FORMAT:
+            raise mistake("has a trials.json in the unknown format "
+                          f"{content.get('format')!r}")
+        parents.append(Parent(run_id, content["trials"]))
+        types.append(tags.get("rehone.model_type"))
+    others = dict.fromkeys(t for t in types if t != model_type)
+    if not others:
+        return parents, []
+    return parents, [f"The parents searched another type of model: "
+                     f"{'; '.join(map(str, others))}. The estimator is "
+                     f"{model_type}"]
 
 
 def choose(parents, space, own_values, n_seeds):
