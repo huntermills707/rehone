@@ -33,7 +33,7 @@ for: faster retraining when the data changes.
 | `n_trials` in greedy | Overridden by the number of reused configs (user). Not an error, so the default stays 30. A value that is invalid in itself, such as 0, still is |
 | A parameter that is no longer searched | Reuse the config with the estimator's own value. Warn only if that differs from the earlier value. A config with no earlier value left is not reused: it would be the estimator's defaults under another name |
 | No usable config at all | An error, in both modes. The search doesn't silently become a fresh one |
-| Pruning | Reused configs are pruned like any others |
+| Pruning | On by default for fresh and warm, **off by default for greedy** (user), so that every reused config trains to full length and can be reused again. `enable_pruning` therefore defaults to `None`; `True` or `False` applies in every mode. In a warm search, reused configs are pruned like any others |
 
 ### Out of scope
 
@@ -62,8 +62,8 @@ for: faster retraining when the data changes.
 
 - **Code:** one new module for choosing configs. Small additions to `search.py`,
   `_trials.py`, `_recording.py` and `_locations.py`.
-- **Public API:** three parameters and `find_sessions`. `docs/api.md` changes in two
-  places: greedy trains at most `n_seeds` configs, not exactly that many, and it overrides
+- **Public API:** three parameters and `find_sessions`. `docs/api.md` changes in three
+  places: `enable_pruning` defaults to `None`, greedy trains at most `n_seeds` configs, not exactly that many, and it overrides
   `n_trials` instead of refusing it.
 - **Stored data:** `trials.json` keeps format 1, so sessions recorded so far can be parents.
 - **Dependencies:** none.

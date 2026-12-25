@@ -24,8 +24,21 @@ configs SHALL be trained and scored on the current data like any other trial.
 - **WHEN** `mode="greedy"`, `n_seeds=3` and `n_trials=20`
 - **THEN** 3 trials run, without an error
 
-#### Scenario: Pruning
-- **WHEN** pruning is on and a reused config scores poorly at a pruning step
+### Requirement: Pruning by mode
+Unless the user sets it, pruning SHALL be on for `fresh` and `warm`, and off for `greedy`.
+A value set by the user SHALL apply in every mode. With pruning on, reused configs SHALL be
+pruned like any others. The session SHALL record whether pruning was on.
+
+#### Scenario: Greedy by default
+- **WHEN** a greedy search reuses 5 configs, and `enable_pruning` is not set
+- **THEN** every trial that doesn't fail completes, and its config can be reused by a later session
+
+#### Scenario: Greedy with pruning
+- **WHEN** a greedy search has `enable_pruning=True`
+- **THEN** its trials can be pruned
+
+#### Scenario: Warm by default
+- **WHEN** a warm search doesn't set `enable_pruning`, and a reused config scores poorly at a pruning step
 - **THEN** it is pruned like any other trial
 
 ### Requirement: Parents are explicit

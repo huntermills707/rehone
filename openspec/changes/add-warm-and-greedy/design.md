@@ -18,7 +18,7 @@ Checked with a prototype on Ray, Optuna and a local MLflow store:
 | A dict with integer keys has another JSON form after a round trip through a file: its keys sort differently | One function for comparing values (D2) |
 | LightGBM's `max_bin` is not in `get_params()` until set. A plain `XGBClassifier()` leaves almost all parameters at `None` | Added parameters can lack a value (D2) |
 | `MlflowClient` and the recording work without importing Ray | Read parents before Ray starts (D3) |
-| With default pruning, 5 good configs in greedy left 1 or 2 completed trials | Documented (Risks) |
+| With default pruning, 5 good configs in greedy left 1 or 2 completed trials | Pruning off by default there (D4) |
 | `client.download_artifacts` shows a progress bar, and leaves a copy in `/tmp` unless given a folder | A temporary folder, and the variable for the bar set as `_recording._end` does for links |
 
 ## Goals / Non-Goals
@@ -124,8 +124,9 @@ session records the number of trials that applied.
 ### D4. Running
 
 `run_trials` gets the chosen configs and passes them to `OptunaSearch` as
-`points_to_evaluate`. Greedy sets the number of trials to the number of configs; nothing
-else differs between the modes. Optuna counts reused trials towards `n_startup_trials`,
+`points_to_evaluate`. Greedy sets the number of trials to the number of configs, and leaves
+pruning off unless asked. Nothing else differs between the modes. `fit` resolves
+`enable_pruning=None` once, before the model is checked, and uses and records the result. Optuna counts reused trials towards `n_startup_trials`,
 so a warm search is guided sooner. That suits its purpose: exploit what is known.
 
 The template has its own sampler so that reused configs don't count. Left out.
@@ -176,10 +177,12 @@ choosing is a plain function without MLflow or Ray, so most tests need neither. 
   the old value → One warning names it if the value differs. The config is trained and scored
   again, so a config that no longer works loses to the others. Skipping such configs instead
   would throw away every earlier result whenever a parameter is fixed.
-- **Pruning can stop the config that was best before, and thins out chains of greedy
-  sessions.** Only completed trials can be reused, so a greedy session often leaves one or two
-  for the next → Document it with the remedies: `enable_pruning=False` for greedy, or keep an
-  older fresh or warm session among the parents.
+- **Pruning can stop the config that was best before, and thins out chains of sessions**, as
+  only completed trials can be reused → Off by default for greedy. Documented for warm, and
+  for greedy with `enable_pruning=True`.
+- **Without pruning, a model detected through `partial_fit` trains with its own `fit`**, as in
+  any search. In greedy, `SGDClassifier` can therefore train another number of passes than it
+  did in its parent session → Document it; `enable_pruning=True` trains it as before.
 - **Optuna can't tell `True` from `1` as choices of one parameter** → Nothing new: this
   already holds for fresh searches. The trial itself gets the right value.
 - **Scores of a warm and a fresh session can't be compared** when the data differs →
