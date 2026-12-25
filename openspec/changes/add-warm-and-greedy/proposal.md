@@ -27,10 +27,10 @@ for: faster retraining when the data changes.
 | Does session size count? | **No** (user). A good config is worth exploiting wherever it was found. Configs are ordered by their rank within their session: every parent's best, then every second best, and so on |
 | Age discount (`gamma`) | **None in this version** (user), the same as a discount of 1. It must not be a hidden constant. Weights per parent, in the spirit of sklearn's `sample_weight`, can be added later without changing the default |
 | Equal ranks | The parent listed first in `parents` goes first. `find_sessions` lists the newest first |
-| `param_defaults` | Left out for now (user), with room to add it later. A parameter an earlier config lacks takes the estimator's own value, which is what that session trained with if the estimator hasn't changed |
+| `param_defaults` | Left out for now (user), with room to add it later. A parameter an earlier config lacks takes the estimator's own value, which is what that session trained with if the estimator hasn't changed. That value must be set and lie in the space: a plain `XGBClassifier()` leaves almost everything unset, so a parameter added there needs a value on the estimator |
 | `n_seeds` | 5 |
 | Fewer usable configs than `n_seeds` | Use what there is, with a warning that gives both numbers, never silently. Pruning often leaves only a few completed trials |
-| `n_trials` in greedy | Overridden by the number of reused configs (user). Not an error, so the default stays 30 |
+| `n_trials` in greedy | Overridden by the number of reused configs (user). Not an error, so the default stays 30. A value that is invalid in itself, such as 0, still is |
 | A parameter that is no longer searched | Reuse the config with the estimator's own value. Warn only if that differs from the earlier value |
 | No usable config at all | An error, in both modes. The search doesn't silently become a fresh one |
 | Pruning | Reused configs are pruned like any others |
@@ -38,6 +38,8 @@ for: faster retraining when the data changes.
 ### Out of scope
 
 - Age discounts and weights for parents, and `param_defaults`. Both may come later.
+- Parents that are still running, or whose process was killed outright: their trials file is
+  still empty.
 - Finding parents automatically: they are always passed explicitly.
 - Comparing scores between sessions. They come from different data.
 - Telling Optuna the earlier scores, for the same reason. Reused configs are trained again.

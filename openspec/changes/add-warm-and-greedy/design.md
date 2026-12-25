@@ -14,8 +14,12 @@ Checked with a prototype on Ray, Optuna and a local MLflow store:
 | `OptunaSearch(points_to_evaluate=...)` runs given configs unchanged: floats, a stepped grid, tuples and types | No sampler of our own (D4) |
 | With as many trials as given configs, exactly those run | Greedy needs no second path (D4) |
 | With 4 trials at once, a random config can start before the given ones | Recognise reused trials by config, not by position (D5) |
-| `client.search_runs` returns pages, and can filter on a tag's presence and the status | Read all pages (D6) |
-| `client.download_artifacts` works without changing MLflow's settings, but shows a progress bar | Turn it off, if that needs no lasting change to the environment |
+| `client.search_runs` returns pages, and can filter on a tag's presence and the status. MLflow 3.9 accepts only ``tags.`rehone.session` LIKE '%'`` for the first | Use that form, and read all pages (D6) |
+| A dict with integer keys has another JSON form after a round trip through a file: its keys sort differently | One function for comparing values (D2) |
+| LightGBM's `max_bin` is not in `get_params()` until set. A plain `XGBClassifier()` leaves almost all parameters at `None` | Added parameters can lack a value (D2) |
+| `MlflowClient` and the recording work without importing Ray | Read parents before Ray starts (D3) |
+| With default pruning, 5 good configs in greedy left 1 or 2 completed trials | Documented (Risks) |
+| `client.download_artifacts` shows a progress bar, and leaves a copy in `/tmp` unless given a folder | A temporary folder, and the variable for the bar set as `_recording._end` does for links |
 
 ## Goals / Non-Goals
 
@@ -35,9 +39,13 @@ Checked with a prototype on Ray, Optuna and a local MLflow store:
 
 ### D1. Order by rank within the session
 
-Sort all completed trials by `(rank in their session, position of the parent)`, remove
-duplicates, then take the first `n_seeds` that fit the space. Trials with equal scores
-share a rank.
+Sort all completed trials by `(rank in their session, position of the parent)`. Go through
+them in that order: fit each to the space (D2), skip it if it doesn't fit or equals one
+already taken, and stop at `n_seeds`. A rank is one more than the number of better trials,
+so equal scores share one. The sort is stable, which settles what is left.
+
+Choosing gives all warnings about configs: too few, passed over, removed parameters (only for
+configs that are used) and parents without completed trials. They are `UserWarning`s.
 
 *Alternative:* the template's percentile, `(count - rank + 1) / count`. It depends on
 session size: the second best of 4 gets 0.75, and falls behind the 50 best of 200. Pruning
@@ -55,13 +63,26 @@ For each earlier config, in order:
 
 1. Leave out parameters that are no longer searched. Note those whose value differs from
    the estimator's, for the warning.
-2. Give added parameters the estimator's own value, from `get_params()`.
+   If nothing is left, the config is not usable: otherwise, moving the model into a
+   pipeline would turn every earlier config into the estimator's defaults.
+2. Give added parameters the estimator's own value, from `get_params()`. One that isn't
+   listed there counts as unusable, like `None` for a number.
 3. Compare each value with its distribution. For categorical parameters, find the choice
    with the same JSON form and use the one from the space, which restores tuples and dict
-   keys. For numbers, check the type, the bounds and the step.
+   keys. For numbers, check the bounds and the step. A float range also takes integers, and
+   turns them into floats; an integer range takes only integers; a boolean is no number.
+   NumPy numbers become Python ones.
+
+**The JSON form** is `json.dumps(json.loads(json.dumps(value)), sort_keys=True)`. The round
+trip makes dict keys text before they are sorted. A value that can't be written as JSON,
+such as a `StandardScaler()` on the estimator, equals nothing. The same function serves
+choices, duplicates, the comparison in step 1 and recognising reused trials (D5).
+
+If no config is usable, the error lists every parameter that stood in the way: for added
+ones the estimator's value, and if no names match, the earlier and the current names.
 
 The values used are those of the current space, so a config that passes can be given to
-Optuna. Duplicates are removed after this step, since two configs can become the same.
+Optuna. Duplicates are found after this step, since two configs can become the same.
 
 **Room for `param_defaults`.** Choosing configs takes the values for added parameters as a
 plain dict, filled from `get_params()` by the caller. A later `param_defaults` would only
@@ -76,12 +97,18 @@ Optuna's own `_contains` is private, so the number check is ours, ported from `s
 
 ### D3. When things are checked
 
-`mode`, `parents` and `n_seeds` are checked with the other numbers, before Ray
-starts. Parents are read once the MLflow server is known, before the experiment is
-created and the data is shared. So a wrong run ID costs a Ray start, but records nothing.
+`mode`, `parents` and `n_seeds` are checked with the other numbers. Then the MLflow server is
+resolved and the parents are read, still before Ray starts, as the existing requirement
+"Errors before the search starts" asks. Any iterable of run IDs will do, except a string.
+
+An error about a parent names the server, since the usual cause is the wrong one. Connection
+and permission errors from MLflow are passed on. A parent's status isn't checked: what counts
+is whether its file holds completed trials. The file is written when a session starts and
+ends, so it is empty while one runs, and stays empty if its process was killed outright.
 
 Greedy ignores `n_trials`. Refusing it would need a default of `None`, to tell "not set"
-from "set to 30". The session records the number of trials that applied.
+from "set to 30". `_check_numbers` still refuses an invalid one, as for every parameter. The
+session records the number of trials that applied.
 
 ### D4. Running
 
@@ -96,13 +123,15 @@ The template has its own sampler so that reused configs don't count. Left out.
 
 Tags `rehone.mode` and `rehone.parents` (run IDs, separated by commas) on the session, and
 `rehone.parent` on the child run of a reused trial. The trial is recognised by its config's
-JSON form. If guided search happens to propose a reused config again, that trial gets the
-tag too, which is still true. `trials.json` doesn't change.
+JSON form, and each reused config is matched once: the first trial with it that ends gets the
+tag. Guided search may propose the same config again, often so in a small space, and that
+trial names no parent. `trials.json` doesn't change.
 
 ### D6. find_sessions
 
 Uses the same rules as a search to find the experiment, but must not create it, so the
-lookup in `_locations.experiment` is split from the creation. MLflow filters by tag and
+lookup in `_locations.experiment` is split from the creation. MLflow itself may still create
+a local database. An `artifact_location` in the config is ignored, as nothing is written. MLflow filters by tag and
 status; the label is compared in Python, which avoids quoting it in a filter.
 
 ### D7. Layout
@@ -127,13 +156,19 @@ choosing is a plain function without MLflow or Ray, so most tests need neither. 
 
 - **The best of a poor, tiny session goes before the second best of a good one** →
   Decided. Parents are explicit, so such a session can be left out.
-- **An added parameter whose value on the estimator is `None` makes every earlier config
-  unusable**, such as `max_depth=None` → The error names the parameter and says to set it.
+- **An added parameter without a usable value on the estimator makes every earlier config
+  unusable.** Common with XGBoost, where most are `None`, and with LightGBM's `max_depth=-1` or
+  `reg_alpha=0.0` in a log range → The error names each with its value and says to set it. The
+  docs say so too. If this turns out to be a nuisance, `param_defaults` is the way out.
 - **Removing a parameter changes what an earlier config means**, unless the estimator has
   the old value → One warning names it if the value differs. The config is trained and scored
   again, so a config that no longer works loses to the others. Skipping such configs instead
   would throw away every earlier result whenever a parameter is fixed.
-- **Pruning can stop the config that was best before** → Turn pruning off to train every
-  reused config to full length. Documented.
+- **Pruning can stop the config that was best before, and thins out chains of greedy
+  sessions.** Only completed trials can be reused, so a greedy session often leaves one or two
+  for the next → Document it with the remedies: `enable_pruning=False` for greedy, or keep an
+  older fresh or warm session among the parents.
+- **Optuna can't tell `True` from `1` as choices of one parameter** → Nothing new: this
+  already holds for fresh searches. The trial itself gets the right value.
 - **Scores of a warm and a fresh session can't be compared** when the data differs →
   Documented already for splits; repeated for parents.

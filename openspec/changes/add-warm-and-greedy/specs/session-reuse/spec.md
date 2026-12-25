@@ -37,13 +37,18 @@ records to. A search SHALL NOT use a session that isn't named there.
 - **THEN** every reused config comes from that one
 
 #### Scenario: Parent that failed or was interrupted
-- **WHEN** a parent session was interrupted after some trials had completed
+- **WHEN** a parent session ended with an error or Ctrl-C after some trials had completed
 - **THEN** its completed trials can be reused
+
+#### Scenario: Parent without completed trials
+- **WHEN** one of two parents holds no completed trials, for example because it is still running or its process was killed
+- **THEN** the other one is used, and a warning names the empty one
 
 ### Requirement: Choosing configs from parents
 Only completed trials SHALL be reused. They SHALL be ordered by their rank within their
-own session, best first, whatever the size of that session. Equal ranks SHALL follow the
-order of `parents`. The same config SHALL be used once, at its best position. The first
+own session, best first, whatever the size of that session. A rank is one more than the
+number of better trials. Equal ranks SHALL follow the order of `parents`, then that of the
+trials file. The same config SHALL be used once, at its best position. The first
 `n_seeds` usable configs are taken.
 
 #### Scenario: Small and large session
@@ -57,6 +62,10 @@ order of `parents`. The same config SHALL be used once, at its best position. Th
 #### Scenario: Different score levels
 - **WHEN** every score of one parent is higher than every score of another
 - **THEN** this does not change which configs are reused
+
+#### Scenario: Equal scores
+- **WHEN** a parent's scores are 0.9, 0.9 and 0.8
+- **THEN** their ranks are 1, 1 and 3
 
 #### Scenario: Pruned trial with the highest score
 - **WHEN** a parent's pruned trial had the highest last score
@@ -80,8 +89,8 @@ are, and one warning SHALL give both numbers.
 
 ### Requirement: Fitting earlier configs to the current space
 A reused config SHALL lie within the current search space. One with a value outside it
-SHALL be skipped for the next best. One warning SHALL say how many were skipped, and
-which parameters caused it.
+SHALL be skipped for the next best. One warning SHALL say how many were passed over before
+`n_seeds` were found, and which parameters caused it.
 
 #### Scenario: Narrower range
 - **WHEN** an earlier config has `learning_rate=0.3` and the space now ends at 0.1
@@ -91,13 +100,22 @@ which parameters caused it.
 - **WHEN** an earlier config held the choice `(100, 50)`, which the trials file stores as a list
 - **THEN** the trial gets the tuple from the current space
 
+#### Scenario: Dict choices
+- **WHEN** an earlier config held the choice `{0: 1, 1: 5}`, whose keys the trials file stores as text
+- **THEN** the trial gets the dict from the current space
+
+#### Scenario: Whole numbers and floats
+- **WHEN** a parameter had an integer range and now has a float range that covers the earlier value
+- **THEN** the config is reused
+
 #### Scenario: Value off the grid
 - **WHEN** an earlier value lies between the bounds of a distribution, but not on its step
 - **THEN** the config is skipped
 
 ### Requirement: Parameters added or removed since
 A searched parameter that an earlier config lacks SHALL take the estimator's own value,
-which must lie within the space like any other. A value for a parameter that is no longer
+which must lie within the space like any other. A config of which no earlier value is left
+SHALL NOT be reused. A value for a parameter that is no longer
 searched SHALL be left out, so that the estimator's own value applies. If that changes a
 reused config, one warning SHALL name the parameters.
 
@@ -107,7 +125,15 @@ reused config, one warning SHALL name the parameters.
 
 #### Scenario: Added parameter without a usable value
 - **WHEN** the space now also has `max_depth` from 2 to 20, and the estimator has `max_depth=None`
-- **THEN** no earlier config is usable, and the error says to set `max_depth` on the estimator
+- **THEN** no earlier config is usable, and the error names `max_depth` and its value, and says to set it on the estimator
+
+#### Scenario: Added parameter the estimator doesn't list
+- **WHEN** the space now also has LightGBM's `max_bin`, which `get_params()` doesn't list until it is set
+- **THEN** the same error says to set it
+
+#### Scenario: Every name changed
+- **WHEN** the parent searched `num_leaves`, and the model is now in a pipeline and the space has `model__num_leaves`
+- **THEN** no earlier config is usable, and the error lists the earlier and the current names
 
 #### Scenario: Removed parameter
 - **WHEN** an earlier config has `subsample=0.7`, the space no longer has `subsample`, and the estimator has `subsample=1.0`
@@ -155,7 +181,7 @@ trial runs and before a session is recorded.
 
 #### Scenario: Not a session
 - **WHEN** a parent doesn't exist, isn't a rehone session, or has a trials file in an unknown format
-- **THEN** an error names that parent
+- **THEN** an error names that parent and the MLflow server, without credentials
 
 #### Scenario: Nothing to reuse
 - **WHEN** no parent has a usable config
@@ -165,7 +191,7 @@ trial runs and before a session is recorded.
 The system SHALL provide `find_sessions(mlflow_config=None, data_label=None)`. It SHALL
 return the run IDs of the finished sessions in the experiment a search with that config
 would record to, newest first. With `data_label`, only sessions with that label SHALL be
-listed. It SHALL create nothing and start no Ray.
+listed. It SHALL create no experiment and no run, and start no Ray.
 
 #### Scenario: By label
 - **WHEN** the experiment holds sessions labelled `prod` and `sample`, and `data_label="prod"`
