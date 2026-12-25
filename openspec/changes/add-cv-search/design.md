@@ -94,8 +94,9 @@ turned into row positions and checked for empty sides by the code that does so f
 `groups` with a whole number for `cv`, or None (sklearn's 5), is an error.
 
 Before Ray starts, a config is set on a clone of the estimator, which finds unknown names. If
-`detect` recognises its last stage (`last_stage`, for pipelines) as LightGBM or XGBoost, that model goes through the check for early stopping that
-`train_steps` uses, with another reason in the error: a plain `fit` gives it no validation rows.
+`detect` recognises its last stage (`last_stage`, for pipelines) as LightGBM or XGBoost, that model
+goes through the check for early stopping that `train_steps` uses, with another reason in the error:
+a plain `fit` gives it no validation rows.
 Models with `partial_fit` skip it, since their own `fit` holds out rows itself.
 
 As in `HoldoutSearch`, one config is checked, not all. Early stopping that only some searched

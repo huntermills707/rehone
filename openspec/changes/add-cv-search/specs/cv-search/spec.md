@@ -93,7 +93,7 @@ the fold scores. Every trial that doesn't fail SHALL be completed. If a fold rai
 score is not a number, the trial SHALL fail.
 
 #### Scenario: Same scores as sklearn
-- **WHEN** a config of a seeded model has been tried
+- **WHEN** a config of a seeded model has been tried, on input that `cross_val_score` accepts
 - **THEN** its fold scores equal those of sklearn's `cross_val_score` with the same folds and scorer
 
 #### Scenario: Model that could train in steps
