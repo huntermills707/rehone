@@ -21,6 +21,7 @@ from ray.tune.schedulers import ASHAScheduler
 from ray.tune.search.optuna import OptunaSearch
 from sklearn.base import clone
 from sklearn.utils import _safe_indexing
+from sklearn.utils.metaestimators import _safe_split
 from sklearn.utils.validation import _num_samples
 
 from rehone._steps import StepTrainingWarning, train_steps
@@ -37,7 +38,7 @@ class Task:
     y: Any
     splits: list  # pairs of row positions: for training, for validation
     scorer: Any
-    options: dict  # for `train_steps`
+    options: dict | None  # for `train_steps`; None for a plain `fit`
     resources: dict  # for one trial, with Ray Tune's names
 
 
@@ -50,6 +51,7 @@ class TrialRecord:
     complete: bool = False  # trained to full length
     outcome: str | None = None  # None until the trial ends
     error: str | None = None  # the traceback of a failed trial
+    fold_scores: list | None = None  # of a completed cross-validated trial
 
     @property
     def steps(self):
@@ -83,8 +85,16 @@ def configure(task, config):
 
 
 def run_trial(task, config, report):
-    """Train one config, and report its score at every checkpoint."""
+    """Train one config, and report its score at every checkpoint.
+
+    With a plain `fit`, train it on every fold, and report the mean.
+    """
     model, _ = configure(task, config)
+    if task.options is None:
+        scores = _score_folds(task, model)
+        report({"score": float(np.mean(scores)), "fold_scores": scores,
+                "complete": True, "warnings": []})
+        return
     [(training, validation)] = task.splits
     X, y = (_select(data, training) for data in (task.X, task.y))
     with warnings.catch_warnings(record=True) as caught:
@@ -96,15 +106,32 @@ def run_trial(task, config, report):
     for checkpoint in checkpoints:
         # A fresh copy each time, as a pipeline's stage may edit its input
         held_out = [_select(data, validation) for data in (task.X, task.y)]
-        score = float(task.scorer(checkpoint.estimator, *held_out))
-        if math.isnan(score):
-            raise ValueError("The validation score is not a number")
+        score = _score(task, checkpoint.estimator, held_out)
         result = {"score": score, "complete": checkpoint.complete,
                   "warnings": messages}
         if checkpoint.step is not None:  # Ray can't compare None
             result["step"] = int(checkpoint.step)  # JSON has no NumPy
         report(result)
         messages = []
+
+
+def _score_folds(task, model):
+    """The score of a new copy of the model on every fold."""
+    scores = []
+    for number, (training, validation) in enumerate(task.splits):
+        fold = clone(model)
+        # Copies the rows, and selects the columns of a precomputed kernel too
+        fold.fit(*_safe_split(fold, task.X, task.y, training))
+        held_out = _safe_split(fold, task.X, task.y, validation, training)
+        scores.append(_score(task, fold, held_out, f" of fold {number}"))
+    return scores
+
+
+def _score(task, fitted, held_out, where=""):
+    score = float(task.scorer(fitted, *held_out))
+    if math.isnan(score):
+        raise ValueError(f"The validation score{where} is not a number")
+    return score
 
 
 class _Holder:
@@ -171,6 +198,7 @@ class _Collector(tune.Callback):
         record.reports.append((result.get("step"), result["score"]))
         self.messages += result["warnings"]
         record.complete = result["complete"]
+        record.fold_scores = result.get("fold_scores")
 
     def on_trial_complete(self, iteration, trials, trial, **info):
         record = self.trials[trial.trial_id]
@@ -182,6 +210,7 @@ class _Collector(tune.Callback):
         record = self.trials.setdefault(
             trial.trial_id, TrialRecord(dict(trial.config)))
         record.outcome = FAILED
+        record.fold_scores = None
         try:
             record.error = Path(trial.error_file).read_text()
         except (OSError, TypeError):  # no file
@@ -291,12 +320,15 @@ def _refit(fetch, config):
     model, unset = configure(task, config)
     # Selecting rows copies them, so a stage may edit its input
     rows = np.arange(_num_samples(task.X))
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", StepTrainingWarning)
-        *_, last = train_steps(
-            model, *(_select(data, rows) for data in (task.X, task.y)),
-            **task.options)
-    fitted = last.estimator
+    X, y = (_select(data, rows) for data in (task.X, task.y))
+    if task.options is None:
+        model.fit(X, y)
+        fitted = model  # `fit` may return nothing
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", StepTrainingWarning)
+            *_, last = train_steps(model, X, y, **task.options)
+        fitted = last.estimator
     # A user's own adapter may return another kind of model
     if unset and hasattr(fitted, "get_params"):
         unset = fitted.get_params().keys() & unset

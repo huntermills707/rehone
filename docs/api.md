@@ -152,12 +152,90 @@ is specific to rehone:
 
 ## CVSearch
 
-The same, except that `cv=5` replaces `validation`, and there are no training
-parameters (`max_iter`, `enable_pruning`, `steps`, `grace_period`,
-`reduction_factor`). `cv` takes everything sklearn's does,
-including `GroupKFold` with `fit(X, y, groups=...)` and `TimeSeriesSplit`. Each fold
-gets one plain `fit`. Pruning on the average over
-folds at the same step would be well defined, and can be added later.
+Not built yet. For data too small to trust the score of a single split. Each trial trains
+its config once per fold, and its score is the mean over the folds.
+
+```python
+CVSearch(
+    estimator,                    # any sklearn-style model or pipeline
+    param_distributions,          # {"model__max_depth": Optuna distribution}
+    *,
+    # Search
+    n_trials=30,                  # greedy uses the number of reused configs
+    n_startup_trials=10,          # random trials before guided search
+    scoring=None,                 # any sklearn scorer; None = the model's own
+    cv=5,                         # a number of folds, any splitter, or a list
+                                  # of splits (see Folds)
+    random_state=None,            # an integer or None
+    # Trials
+    resources_per_trial=None,     # {"cpu": 2, "gpu": 1}; None = 1 CPU
+    max_concurrent_trials=4,
+    # Where
+    mlflow_config=None,
+    ray_config=None,
+    # Session
+    data_label=None,              # e.g. "prod" or "sample"
+    # Starting point
+    mode="fresh",                 # "fresh", "warm" or "greedy"
+    parents=(),                   # run IDs of earlier sessions
+    n_seeds=5,                    # how many earlier configs to reuse
+)
+```
+
+What it shares with `HoldoutSearch` means the same there. What differs:
+
+- **No training parameters.** Each fold gets one plain `fit`, so there is no `max_iter`,
+  `enable_pruning`, `steps`, `grace_period` or `reduction_factor`, and no trial is pruned.
+- **`max_iter` has no counterpart.** A model trains exactly as configured: 2000 trees are
+  2000 trees, where `HoldoutSearch` stops at 1000 by default. A `partial_fit` model uses
+  its own `fit`, not `max_iter` passes. The same config can therefore train another length
+  in the two classes, which matters when one is a parent of the other.
+- **`cv_results_`** has one entry per trial, named as in sklearn: `params`,
+  `mean_test_score`, `std_test_score`, `rank_test_score` and `split0_test_score`,
+  `split1_test_score` and so on, plus `outcome` (`completed` or `failed`). There is no
+  `steps` or `last_score`.
+- **A fold that fails fails its trial,** which then has no scores at all. The mean of the
+  other folds would compare configs on different rows.
+- **`best_score_`** is the best mean. `best_estimator_` is that config trained once more on
+  all rows. The best mean of many configs is too optimistic: judge the final model on rows
+  that you held back from the search.
+- **Folds run one after another** within a trial, and up to `max_concurrent_trials` trials
+  at once. Slow models with many folds, such as `LeaveOneGroupOut`, therefore take long
+  per trial, and none is stopped early.
+- **Parents can be sessions of either class,** also mixed, without a warning: a thorough
+  `CVSearch` once, then a quick greedy `HoldoutSearch` every month. Configs are ranked
+  within their own session, by the mean for a cross-validated one.
+- **Turn off early stopping in LightGBM and XGBoost.** It needs validation rows, which a
+  plain `fit` doesn't get, so it is an error before the search starts. Models that hold out
+  rows themselves, such as `SGDClassifier(early_stopping=True)`, work.
+- **A model class of your own** should inherit from sklearn's `BaseEstimator`. sklearn
+  needs it to tell whether the model is a classifier, and recent versions refuse a class
+  without it.
+
+### Folds
+
+`cv` takes everything sklearn's does:
+
+| You want | `cv=` |
+|---|---|
+| Five folds (default) | `5`, or another whole number of at least 2 |
+| Shuffled folds | `KFold(5, shuffle=True, random_state=0)`, or `StratifiedKFold` for classes |
+| Train on the past only | `TimeSeriesSplit(5)`, with the rows sorted by time |
+| Whole groups kept together | `GroupKFold(5)`, with `fit(X, y, groups=...)` |
+| Random splits | `ShuffleSplit(n_splits=4, test_size=0.2, random_state=0)` |
+| Your own rule | Any object with sklearn's `split(X, y, groups)`, or a list of `(train_rows, validation_rows)` |
+
+- **A whole number never shuffles.** It means `StratifiedKFold` for a classifier with
+  binary or multiclass labels, and `KFold` otherwise.
+- **`cv=5` leaks on rows sorted by time:** most folds train on rows from after the ones they
+  are scored on. Use `TimeSeriesSplit`.
+- **`groups` with a whole number is an error,** since it would put rows of one group on both
+  sides. sklearn only warns.
+- **One split is allowed,** such as `ShuffleSplit(n_splits=1)`.
+- **The folds are made once per search,** so all trials share them, also when the splitter
+  has no `random_state`.
+- Index arrays, `groups` and your own class work as under
+  [Validation and groups](#validation-and-groups).
 
 ## Where things run and are stored
 

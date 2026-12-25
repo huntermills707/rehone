@@ -202,7 +202,8 @@ def train_steps(estimator, X, y, *, max_iter, checkpoints=(), steps=None,
                   "and max_iter has no effect")
         return _train_whole(estimator, X, y)
 
-    _refuse_early_stopping(adapter, model)
+    refuse_early_stopping(adapter, model, "pruning and max_iter control how "
+                          "long a model trains")
     full, own = full_length(adapter, model, max_iter)
     if own is not None and own > max_iter:
         _warn(f"max_iter={max_iter} shortens {name}, which is configured for "
@@ -219,7 +220,8 @@ def _warn(message):
     warnings.warn(message, StepTrainingWarning, stacklevel=3)
 
 
-def _refuse_early_stopping(adapter, model):
+def refuse_early_stopping(adapter, model, reason):
+    """Raise if the model's own early stopping is on."""
     if not isinstance(adapter, (Resume, PartialFit)):
         return  # a user's own adapter knows its library
     params = model.get_params()
@@ -228,8 +230,7 @@ def _refuse_early_stopping(adapter, model):
         if isinstance(value, (numbers.Real, np.bool_)) and value > 0:
             raise ValueError(
                 f"{type(model).__name__} has its own early stopping on "
-                f"({name}={value!r}). Turn it off: pruning and max_iter "
-                "control how long a model trains")
+                f"({name}={value!r}). Turn it off: {reason}")
 
 
 def _train_whole(estimator, X, y):

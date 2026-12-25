@@ -18,7 +18,10 @@ from sklearn.utils import indexable
 from sklearn.utils.validation import _num_samples
 
 from rehone import _locations, _seeds
-from rehone._steps import StepTrainingWarning, train_steps
+from rehone._steps import (
+    Resume, StepTrainingWarning, detect, last_stage, refuse_early_stopping,
+    train_steps,
+)
 
 
 class _Search(BaseEstimator):
@@ -182,6 +185,9 @@ class _Search(BaseEstimator):
         config = {name: d.choices[0] if hasattr(d, "choices") else d.low
                   for name, d in space.items()}
         model = clone(self.estimator).set_params(**config)
+        if options is None:
+            _check_plain_fit(last_stage(model), y)
+            return []
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             train_steps(model, X, y, **options)
@@ -413,10 +419,7 @@ def _check_space(param_distributions):
 
 def _split(validation, X, y, groups):
     """The positions of the training rows and of the validation rows."""
-    rows = np.arange(_num_samples(X))
-    if groups is not None and _num_samples(groups) != len(rows):
-        raise ValueError(f"groups has {_num_samples(groups)} labels for "
-                         f"{len(rows)} rows")
+    rows = _rows(X, groups)
     if isinstance(validation, numbers.Real):
         if not 0 < validation < 1:
             raise ValueError("validation must be a fraction between 0 and 1 "
@@ -434,13 +437,51 @@ def _split(validation, X, y, groups):
                 "A holdout search needs exactly one split, but validation="
                 f"{validation!r} gives {'several' if splits else 'none'}. "
                 "sklearn's shuffle splitters take n_splits=1")
-        # Also turns masks into positions, and refuses rows that don't exist
-        split = [rows[np.asarray(side, dtype=None if len(side) else int)]
-                 for side in splits[0]]
+        split = splits[0]
+    return _positions(rows, split, f"validation={validation!r}")
+
+
+def _folds(cv, X, y, groups, classifier):
+    """The positions of the training and the validation rows of every fold."""
+    rows = _rows(X, groups)
+    if groups is not None and (cv is None or isinstance(cv, numbers.Integral)):
+        raise ValueError(f"cv={cv!r} ignores groups. Use a splitter such as "
+                         "GroupKFold(5)")
+    splitter = check_cv(cv, y, classifier=classifier)
+    folds = [_positions(rows, split, f"Fold {number} of cv={cv!r}")
+             for number, split in enumerate(splitter.split(X, y, groups))]
+    if not folds:
+        raise ValueError(f"cv={cv!r} gives no split")
+    return folds
+
+
+def _rows(X, groups):
+    """The position of every row. Checks that ``groups`` has as many labels."""
+    rows = np.arange(_num_samples(X))
+    if groups is not None and _num_samples(groups) != len(rows):
+        raise ValueError(f"groups has {_num_samples(groups)} labels for "
+                         f"{len(rows)} rows")
+    return rows
+
+
+def _positions(rows, split, source):
+    """Both sides of a split as row positions. ``source`` is for errors."""
+    # Also turns masks into positions, and refuses rows that don't exist
+    split = [rows[np.asarray(side, dtype=None if len(side) else int)]
+             for side in split]
     for name, side in zip(("training", "validation"), split):
         if len(side) == 0:
-            raise ValueError(f"validation={validation!r} leaves no {name} rows")
+            raise ValueError(f"{source} leaves no {name} rows")
     return split
+
+
+def _check_plain_fit(model, y):
+    """Refuse LightGBM and XGBoost with their own early stopping on. Models with
+    `partial_fit` hold out rows for it themselves."""
+    adapter = detect(model, y)
+    if isinstance(adapter, Resume):
+        refuse_early_stopping(adapter, model, "a plain fit gives it no "
+                              "validation rows")
 
 
 def _pruning_steps(grace_period, reduction_factor, max_iter):
