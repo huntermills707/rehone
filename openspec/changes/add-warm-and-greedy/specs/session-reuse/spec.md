@@ -73,7 +73,7 @@ trials file. The same config SHALL be used once, at its best position. The first
 
 #### Scenario: Same config in two parents
 - **WHEN** two parents have the same best config
-- **THEN** it is trained once, and the next config takes the free place
+- **THEN** it is trained once, the next config takes the free place, and no warning is given
 
 ### Requirement: Fewer configs than asked for
 If the parents hold fewer than `n_seeds` usable configs, the search SHALL use those there
@@ -89,8 +89,9 @@ are, and one warning SHALL give both numbers.
 
 ### Requirement: Fitting earlier configs to the current space
 A reused config SHALL lie within the current search space. One with a value outside it
-SHALL be skipped for the next best. One warning SHALL say how many were passed over before
-`n_seeds` were found, and which parameters caused it.
+SHALL be skipped for the next best. One warning SHALL say how many did not fit before
+`n_seeds` were found, and which parameters caused it. Equal numbers SHALL count as the same
+value, however they are written.
 
 #### Scenario: Narrower range
 - **WHEN** an earlier config has `learning_rate=0.3` and the space now ends at 0.1
@@ -107,6 +108,10 @@ SHALL be skipped for the next best. One warning SHALL say how many were passed o
 #### Scenario: Whole numbers and floats
 - **WHEN** a parameter had an integer range and now has a float range that covers the earlier value
 - **THEN** the config is reused
+
+#### Scenario: Equal numbers
+- **WHEN** an earlier config, or the estimator, has `0.0` and the choices are now `[0, 0.1, 1]`
+- **THEN** the config is reused with 0
 
 #### Scenario: Value off the grid
 - **WHEN** an earlier value lies between the bounds of a distribution, but not on its step
@@ -171,8 +176,8 @@ trial runs and before a session is recorded.
 - **WHEN** `parents` is given and `mode` is `fresh`
 - **THEN** an error says that `fresh` uses no parents
 
-#### Scenario: One run ID as text
-- **WHEN** `parents` is a string instead of a list
+#### Scenario: Not a list of run IDs
+- **WHEN** `parents` is a string, or a set, which has no order
 - **THEN** an error asks for a list
 
 #### Scenario: More seeds than trials
@@ -180,7 +185,7 @@ trial runs and before a session is recorded.
 - **THEN** an error names both numbers
 
 #### Scenario: Not a session
-- **WHEN** a parent doesn't exist, isn't a rehone session, or has a trials file in an unknown format
+- **WHEN** a parent doesn't exist, isn't a rehone session, has no trials file, or has one in an unknown format
 - **THEN** an error names that parent and the MLflow server, without credentials
 
 #### Scenario: Nothing to reuse
@@ -191,7 +196,7 @@ trial runs and before a session is recorded.
 The system SHALL provide `find_sessions(mlflow_config=None, data_label=None)`. It SHALL
 return the run IDs of the finished sessions in the experiment a search with that config
 would record to, newest first. With `data_label`, only sessions with that label SHALL be
-listed. It SHALL create no experiment and no run, and start no Ray.
+listed. It SHALL create no run, not create the experiment it looks for, and start no Ray.
 
 #### Scenario: By label
 - **WHEN** the experiment holds sessions labelled `prod` and `sample`, and `data_label="prod"`
@@ -204,6 +209,10 @@ listed. It SHALL create no experiment and no run, and start no Ray.
 #### Scenario: Nothing recorded yet
 - **WHEN** the experiment doesn't exist
 - **THEN** the list is empty, and the experiment still doesn't exist
+
+#### Scenario: Another artifact location
+- **WHEN** the config names an `artifact_location` that differs from the experiment's
+- **THEN** the sessions are listed without an error, since nothing is written
 
 #### Scenario: Many sessions
 - **WHEN** there are more sessions than MLflow returns at once

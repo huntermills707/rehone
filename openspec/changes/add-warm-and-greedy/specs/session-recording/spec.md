@@ -4,7 +4,7 @@
 
 ### Requirement: Origin of reused configs
 A session SHALL record its mode, its parents and the number of trials that applied. For
-each reused config, the child run of one trial SHALL name the parent it came from. If several parents had that config, it is the
+each reused config, the first trial with it to end SHALL name the parent it came from. If several parents had that config, it is the
 one that gave it its position.
 
 #### Scenario: Warm session
@@ -12,7 +12,7 @@ one that gave it its position.
 - **THEN** its run holds the mode `warm` and both run IDs, and each reused trial's run names one of them
 
 #### Scenario: New config
-- **WHEN** a trial's config was drawn by the search
+- **WHEN** a trial's config differs from every reused one
 - **THEN** its run names no parent
 
 #### Scenario: Reused config proposed again

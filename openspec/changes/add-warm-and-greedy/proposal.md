@@ -31,7 +31,7 @@ for: faster retraining when the data changes.
 | `n_seeds` | 5 |
 | Fewer usable configs than `n_seeds` | Use what there is, with a warning that gives both numbers, never silently. Pruning often leaves only a few completed trials |
 | `n_trials` in greedy | Overridden by the number of reused configs (user). Not an error, so the default stays 30. A value that is invalid in itself, such as 0, still is |
-| A parameter that is no longer searched | Reuse the config with the estimator's own value. Warn only if that differs from the earlier value |
+| A parameter that is no longer searched | Reuse the config with the estimator's own value. Warn only if that differs from the earlier value. A config with no earlier value left is not reused: it would be the estimator's defaults under another name |
 | No usable config at all | An error, in both modes. The search doesn't silently become a fresh one |
 | Pruning | Reused configs are pruned like any others |
 

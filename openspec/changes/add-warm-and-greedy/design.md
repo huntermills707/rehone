@@ -41,10 +41,10 @@ Checked with a prototype on Ray, Optuna and a local MLflow store:
 
 Sort all completed trials by `(rank in their session, position of the parent)`. Go through
 them in that order: fit each to the space (D2), skip it if it doesn't fit or equals one
-already taken, and stop at `n_seeds`. A rank is one more than the number of better trials,
+already taken (without a warning), and stop at `n_seeds`. A rank is one more than the number of better trials,
 so equal scores share one. The sort is stable, which settles what is left.
 
-Choosing gives all warnings about configs: too few, passed over, removed parameters (only for
+Choosing gives all warnings about configs: too few, not fitting, removed parameters (only for
 configs that are used) and parents without completed trials. They are `UserWarning`s.
 
 *Alternative:* the template's percentile, `(count - rank + 1) / count`. It depends on
@@ -71,11 +71,19 @@ For each earlier config, in order:
    with the same JSON form and use the one from the space, which restores tuples and dict
    keys. For numbers, check the bounds and the step. A float range also takes integers, and
    turns them into floats; an integer range takes only integers; a boolean is no number.
-   NumPy numbers become Python ones.
 
-**The JSON form** is `json.dumps(json.loads(json.dumps(value)), sort_keys=True)`. The round
-trip makes dict keys text before they are sorted. A value that can't be written as JSON,
-such as a `StandardScaler()` on the estimator, equals nothing. The same function serves
+NumPy numbers become Python ones before any of this.
+
+**The JSON form** goes through JSON and back, then sorts the keys:
+
+```python
+text = json.dumps(value, default=lambda v: v.item())     # NumPy numbers
+json.dumps(json.loads(text, parse_float=number), sort_keys=True)
+```
+
+`number` turns a whole float into an integer, so `0.0` equals `0`, while `1`, `True` and
+`"1"` stay apart. The round trip makes dict keys text before they are sorted. A value that
+can't be written as JSON, such as a `StandardScaler()` on the estimator, equals nothing. The same function serves
 choices, duplicates, the comparison in step 1 and recognising reused trials (D5).
 
 If no config is usable, the error lists every parameter that stood in the way: for added
@@ -99,7 +107,8 @@ Optuna's own `_contains` is private, so the number check is ours, ported from `s
 
 `mode`, `parents` and `n_seeds` are checked with the other numbers. Then the MLflow server is
 resolved and the parents are read, still before Ray starts, as the existing requirement
-"Errors before the search starts" asks. Any iterable of run IDs will do, except a string.
+"Errors before the search starts" asks. `parents` is a list, tuple or array: its order matters, so sets are refused, and
+`clone` can't copy a generator.
 
 An error about a parent names the server, since the usual cause is the wrong one. Connection
 and permission errors from MLflow are passed on. A parent's status isn't checked: what counts
@@ -124,14 +133,15 @@ The template has its own sampler so that reused configs don't count. Left out.
 Tags `rehone.mode` and `rehone.parents` (run IDs, separated by commas) on the session, and
 `rehone.parent` on the child run of a reused trial. The trial is recognised by its config's
 JSON form, and each reused config is matched once: the first trial with it that ends gets the
-tag. Guided search may propose the same config again, often so in a small space, and that
-trial names no parent. `trials.json` doesn't change.
+tag. Guided search may propose the same config again, often so in a small space, and might
+even end first. The configs are identical, so it doesn't matter which of the two is tagged. `trials.json` doesn't change.
 
 ### D6. find_sessions
 
-Uses the same rules as a search to find the experiment, but must not create it, so the
-lookup in `_locations.experiment` is split from the creation. MLflow itself may still create
-a local database. An `artifact_location` in the config is ignored, as nothing is written. MLflow filters by tag and
+Uses the same rules as a search to find the experiment, except that it ignores the config's
+`artifact_location`, as nothing is written. It must not create it, so the
+lookup in `_locations.experiment` is split from the creation. MLflow itself may still set
+up a local database, with its `Default` experiment. MLflow filters by tag and
 status; the label is compared in Python, which avoids quoting it in a filter.
 
 ### D7. Layout
