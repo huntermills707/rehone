@@ -2,8 +2,8 @@
 
 ## 1. Shared base class
 
-- [ ] 1.1 Move what doesn't depend on how a config is scored from `HoldoutSearch` to a private `_Search` (D1), without changing behaviour. Verify that the whole suite passes with the tests unchanged, that warnings still point at the line that called `fit`, and that a seeded search with guided trials gives the same configs and scores as the commit before
-- [ ] 1.2 Replace the two row fields of `Task` by `splits` (D2). Verify that the whole suite passes, changing only the tests that build a `Task` themselves
+- [x] 1.1 Move what doesn't depend on how a config is scored from `HoldoutSearch` to a private `_Search` (D1), without changing behaviour. Verify that the whole suite passes with the tests unchanged, that warnings still point at the line that called `fit`, and that a seeded search with guided trials gives the same configs and scores as the commit before
+- [x] 1.2 Replace the two row fields of `Task` by `splits` (D2). Verify that the whole suite passes, changing only the tests that build a `Task` themselves
 
 ## 2. Training on folds
 

@@ -35,8 +35,7 @@ class Task:
     estimator: Any
     X: Any
     y: Any
-    training: Any  # row positions
-    validation: Any
+    splits: list  # pairs of row positions: for training, for validation
     scorer: Any
     options: dict  # for `train_steps`
     resources: dict  # for one trial, with Ray Tune's names
@@ -86,7 +85,8 @@ def configure(task, config):
 def run_trial(task, config, report):
     """Train one config, and report its score at every checkpoint."""
     model, _ = configure(task, config)
-    X, y = (_select(data, task.training) for data in (task.X, task.y))
+    [(training, validation)] = task.splits
+    X, y = (_select(data, training) for data in (task.X, task.y))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         checkpoints = train_steps(model, X, y, **task.options)
@@ -95,8 +95,7 @@ def run_trial(task, config, report):
                 if issubclass(w.category, StepTrainingWarning)]
     for checkpoint in checkpoints:
         # A fresh copy each time, as a pipeline's stage may edit its input
-        held_out = [_select(data, task.validation)
-                    for data in (task.X, task.y)]
+        held_out = [_select(data, validation) for data in (task.X, task.y)]
         score = float(task.scorer(checkpoint.estimator, *held_out))
         if math.isnan(score):
             raise ValueError("The validation score is not a number")

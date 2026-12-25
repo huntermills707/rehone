@@ -21,7 +21,200 @@ from rehone import _locations, _seeds
 from rehone._steps import StepTrainingWarning, train_steps
 
 
-class HoldoutSearch(BaseEstimator):
+class _Search(BaseEstimator):
+    """What all searches share.
+
+    A subclass has its own `__init__`, from which sklearn reads the parameters,
+    and says how a config is scored: `_splits`, `_training` and `_columns`.
+    """
+
+    # The numbers to check, and the least each may be
+    _least = {"n_trials": 1, "n_startup_trials": 0,
+              "max_concurrent_trials": 1, "n_seeds": 1}
+
+    def _splits(self, X, y, groups):
+        """Pairs of positions: the training rows and the validation rows."""
+        raise NotImplementedError
+
+    def _training(self):
+        """Options for `train_steps`, and arguments for pruning or None."""
+        raise NotImplementedError
+
+    def _columns(self, trials):
+        """The columns of `cv_results_` that only this search has."""
+        raise NotImplementedError
+
+    def fit(self, X, y, groups=None):
+        """Search, then train the best config on all rows.
+
+        Parameters
+        ----------
+        X : array, DataFrame, sparse matrix or list
+            One entry per row.
+        y : array, Series or None
+            The target. None for a model that needs none.
+        groups : array, optional
+            One label per row, passed only to the splitter in ``validation``.
+            Never a feature. An error if ``validation`` is a fraction.
+
+        Returns
+        -------
+        self
+            This search, with its results.
+        """
+        # What can fail without training fails first
+        self._check_numbers()
+        self._check_parents()
+        space = _check_space(self.param_distributions)
+        X, y = indexable(X, y)
+        splits = self._splits(X, y, groups)
+        if isinstance(self.scoring, (list, tuple, set, dict)):
+            raise ValueError("scoring must be one scorer, got "
+                             f"{self.scoring!r}")
+        scorer = check_scoring(self.estimator, self.scoring)
+        options, pruning = self._training()
+        given = set()
+        self._warn(self._check_model(space, X, y, options), given)
+
+        ray_config = self.ray_config or _locations.RayConfig()
+        mlflow_config = self.mlflow_config or _locations.MLflowConfig()
+        server = _locations.tracking(mlflow_config)
+        seeds = self._seeds(server, space) if self.mode != "fresh" else []
+        n_trials = len(seeds) if self.mode == "greedy" else self.n_trials
+        address = _locations.connect(ray_config)
+        # These import Ray, which `connect` prepares
+        from mlflow.tracking import MlflowClient
+
+        from rehone import _recording, _trials
+
+        resources = _check_resources(self.resources_per_trial)
+        storage = _locations.storage_path(ray_config)
+        task = _trials.Task(self.estimator, X, y, splits, scorer, options,
+                            resources)
+        with _trials.held(task) as fetch:
+            client = MlflowClient(server.value)
+            experiment_id, experiment, artifacts = _locations.experiment(
+                mlflow_config, client)
+            locations = "\n".join([
+                f"MLflow server: {server}", f"Experiment: {experiment}",
+                f"Artifact location: {artifacts}", f"Ray address: {address}",
+                f"Ray storage path: {storage}"])
+            print(locations, flush=True)
+            tags = {"rehone.session": type(self).__name__,
+                    "rehone.model_type": _recording.model_type(self.estimator),
+                    "rehone.locations": locations, "rehone.mode": self.mode}
+            if seeds:
+                tags["rehone.parents"] = ",".join(self.parents)
+            if self.data_label is not None:
+                tags["rehone.data_label"] = str(self.data_label)
+            with _recording.session(
+                    client, experiment_id, space=space, tags=tags,
+                    settings={**self._settings(X, options),
+                              "n_trials": n_trials},
+                    seeds=seeds) as session:
+                trials, messages = _trials.run_trials(
+                    fetch, space, resources, n_trials=n_trials,
+                    first_configs=[seed.config for seed in seeds],
+                    n_startup_trials=self.n_startup_trials,
+                    seed=self.random_state,
+                    max_concurrent_trials=int(self.max_concurrent_trials),
+                    pruning=pruning, storage_path=storage.value,
+                    name=f"rehone-{session.run_id}", on_end=session.add)
+                self._warn(messages, given)
+                best = _best(trials)
+                session.add_best(best)
+                fitted = _trials.refit(fetch, best.config, resources)
+
+        self.best_params_ = best.config
+        self.best_score_ = best.score
+        self.best_estimator_ = fitted
+        self.cv_results_ = {**_results(trials), **self._columns(trials)}
+        self.run_id_ = session.run_id
+        return self
+
+    def _check_numbers(self):
+        for name, least in self._least.items():
+            value = getattr(self, name)
+            if not isinstance(value, numbers.Integral) or value < least:
+                raise ValueError(f"{name} must be a whole number of at least "
+                                 f"{least}, got {value!r}")
+        seed = self.random_state
+        if seed is not None and not (
+                isinstance(seed, numbers.Integral) and 0 <= seed < 2**32):
+            raise ValueError("random_state must be None or a whole number from "
+                             f"0 to 2**32 - 1, got {seed!r}")
+
+    def _check_parents(self):
+        mode, parents = self.mode, self.parents
+        if mode not in _seeds.MODES:
+            raise ValueError(f"mode must be one of {', '.join(_seeds.MODES)}, "
+                             f"got {mode!r}")
+        if not isinstance(parents, (list, tuple, np.ndarray)) or not all(
+                isinstance(run_id, str) for run_id in parents):
+            raise ValueError("parents must be a list of run IDs, got "
+                             f"{parents!r}")
+        if mode == "fresh" and len(parents):
+            raise ValueError("mode='fresh' uses no parents. Use 'warm' or "
+                             "'greedy' to start from them")
+        if mode != "fresh" and not len(parents):
+            raise ValueError(f"mode={mode!r} needs parents: the run IDs of "
+                             "earlier sessions, such as find_sessions() gives")
+        if mode == "warm" and self.n_seeds > self.n_trials:
+            raise ValueError(f"n_seeds={self.n_seeds} is more than n_trials="
+                             f"{self.n_trials}, which counts the reused configs")
+
+    def _seeds(self, server, space):
+        """The configs to start from. Gives the warnings about them."""
+        from rehone._recording import model_type
+
+        parents, messages = _seeds.read_parents(
+            self.parents, server, model_type(self.estimator))
+        for message in messages:
+            warnings.warn(message, stacklevel=3)
+        seeds, messages = _seeds.choose(
+            parents, space, self.estimator.get_params(), self.n_seeds)
+        for message in messages:
+            warnings.warn(message, stacklevel=3)
+        return seeds
+
+    def _check_model(self, space, X, y, options):
+        """Try one config without training. Returns its warnings' texts."""
+        config = {name: d.choices[0] if hasattr(d, "choices") else d.low
+                  for name, d in space.items()}
+        model = clone(self.estimator).set_params(**config)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            train_steps(model, X, y, **options)
+        return [str(w.message) for w in caught
+                if issubclass(w.category, StepTrainingWarning)]
+
+    def _warn(self, messages, given):
+        """Give each warning once, for the line that called `fit`.
+
+        Texts that differ only in their numbers count as the same.
+        """
+        for message in messages:
+            kind = re.sub(r"\d+", "#", message)
+            if kind not in given:
+                given.add(kind)
+                warnings.warn(message, StepTrainingWarning, stacklevel=3)
+
+    def _settings(self, X, options):
+        from rehone._recording import describe
+
+        settings = self.get_params(deep=False)
+        for name in ("param_distributions", "mlflow_config", "ray_config",
+                     "data_label", "parents"):
+            del settings[name]
+        settings["enable_pruning"] = options["enable_pruning"]
+        settings["estimator"] = describe(self.estimator)
+        settings["n_rows"] = _num_samples(X)
+        if len(getattr(X, "shape", ())) > 1:
+            settings["n_columns"] = X.shape[1]
+        return settings
+
+
+class HoldoutSearch(_Search):
     """Search for the best config of an estimator on one validation split.
 
     Trials run on Ray, Optuna picks the configs, poor trials are stopped early,
@@ -145,6 +338,9 @@ class HoldoutSearch(BaseEstimator):
         search.fit(X, y).best_estimator_.predict(X_new)
     """
 
+    _least = {**_Search._least,
+              "max_iter": 1, "grace_period": 1, "reduction_factor": 2}
+
     def __init__(self, estimator, param_distributions, *, n_trials=30,
                  n_startup_trials=10, scoring=None, validation=0.2,
                  random_state=None, max_iter=1000, enable_pruning=None,
@@ -173,186 +369,26 @@ class HoldoutSearch(BaseEstimator):
         self.parents = parents
         self.n_seeds = n_seeds
 
-    def fit(self, X, y, groups=None):
-        """Search, then train the best config on all rows.
+    def _splits(self, X, y, groups):
+        return [_split(self.validation, X, y, groups)]
 
-        Parameters
-        ----------
-        X : array, DataFrame, sparse matrix or list
-            One entry per row.
-        y : array, Series or None
-            The target. None for a model that needs none.
-        groups : array, optional
-            One label per row, passed only to the splitter in ``validation``.
-            Never a feature. An error if ``validation`` is a fraction.
-
-        Returns
-        -------
-        HoldoutSearch
-            This search, with its results.
-        """
-        # What can fail without training fails first
-        self._check_numbers()
-        self._check_parents()
+    def _training(self):
         enable_pruning = self.enable_pruning
         if enable_pruning is None:
             enable_pruning = self.mode != "greedy"
-        space = _check_space(self.param_distributions)
-        X, y = indexable(X, y)
-        training, validation = _split(self.validation, X, y, groups)
-        if isinstance(self.scoring, (list, tuple, set, dict)):
-            raise ValueError("scoring must be one scorer, got "
-                             f"{self.scoring!r}")
-        scorer = check_scoring(self.estimator, self.scoring)
         checkpoints = _pruning_steps(
             self.grace_period, self.reduction_factor, self.max_iter)
         options = {"max_iter": self.max_iter, "checkpoints": checkpoints,
                    "steps": self.steps, "enable_pruning": enable_pruning}
-        given = set()
-        self._warn(self._check_model(space, X, y, options), given)
+        if not (enable_pruning and checkpoints):
+            return options, None
+        return options, {"max_t": self.max_iter,
+                         "grace_period": self.grace_period,
+                         "reduction_factor": self.reduction_factor}
 
-        ray_config = self.ray_config or _locations.RayConfig()
-        mlflow_config = self.mlflow_config or _locations.MLflowConfig()
-        server = _locations.tracking(mlflow_config)
-        seeds = self._seeds(server, space) if self.mode != "fresh" else []
-        n_trials = len(seeds) if self.mode == "greedy" else self.n_trials
-        address = _locations.connect(ray_config)
-        # These import Ray, which `connect` prepares
-        from mlflow.tracking import MlflowClient
-
-        from rehone import _recording, _trials
-
-        resources = _check_resources(self.resources_per_trial)
-        storage = _locations.storage_path(ray_config)
-        task = _trials.Task(self.estimator, X, y, training, validation, scorer,
-                            options, resources)
-        with _trials.held(task) as fetch:
-            client = MlflowClient(server.value)
-            experiment_id, experiment, artifacts = _locations.experiment(
-                mlflow_config, client)
-            locations = "\n".join([
-                f"MLflow server: {server}", f"Experiment: {experiment}",
-                f"Artifact location: {artifacts}", f"Ray address: {address}",
-                f"Ray storage path: {storage}"])
-            print(locations, flush=True)
-            tags = {"rehone.session": type(self).__name__,
-                    "rehone.model_type": _recording.model_type(self.estimator),
-                    "rehone.locations": locations, "rehone.mode": self.mode}
-            if seeds:
-                tags["rehone.parents"] = ",".join(self.parents)
-            if self.data_label is not None:
-                tags["rehone.data_label"] = str(self.data_label)
-            with _recording.session(
-                    client, experiment_id, space=space, tags=tags,
-                    settings={**self._settings(X), "n_trials": n_trials,
-                              "enable_pruning": enable_pruning},
-                    seeds=seeds) as session:
-                trials, messages = _trials.run_trials(
-                    fetch, space, resources, n_trials=n_trials,
-                    first_configs=[seed.config for seed in seeds],
-                    n_startup_trials=self.n_startup_trials,
-                    seed=self.random_state,
-                    max_concurrent_trials=int(self.max_concurrent_trials),
-                    pruning={"max_t": self.max_iter,
-                             "grace_period": self.grace_period,
-                             "reduction_factor": self.reduction_factor}
-                    if enable_pruning and checkpoints else None,
-                    storage_path=storage.value,
-                    name=f"rehone-{session.run_id}", on_end=session.add)
-                self._warn(messages, given)
-                best = _best(trials)
-                session.add_best(best)
-                fitted = _trials.refit(fetch, best.config, resources)
-
-        self.best_params_ = best.config
-        self.best_score_ = best.score
-        self.best_estimator_ = fitted
-        self.cv_results_ = _results(trials)
-        self.run_id_ = session.run_id
-        return self
-
-    def _check_numbers(self):
-        for name, least in [("n_trials", 1), ("n_startup_trials", 0),
-                            ("max_concurrent_trials", 1), ("max_iter", 1),
-                            ("grace_period", 1), ("reduction_factor", 2),
-                            ("n_seeds", 1)]:
-            value = getattr(self, name)
-            if not isinstance(value, numbers.Integral) or value < least:
-                raise ValueError(f"{name} must be a whole number of at least "
-                                 f"{least}, got {value!r}")
-        seed = self.random_state
-        if seed is not None and not (
-                isinstance(seed, numbers.Integral) and 0 <= seed < 2**32):
-            raise ValueError("random_state must be None or a whole number from "
-                             f"0 to 2**32 - 1, got {seed!r}")
-
-    def _check_parents(self):
-        mode, parents = self.mode, self.parents
-        if mode not in _seeds.MODES:
-            raise ValueError(f"mode must be one of {', '.join(_seeds.MODES)}, "
-                             f"got {mode!r}")
-        if not isinstance(parents, (list, tuple, np.ndarray)) or not all(
-                isinstance(run_id, str) for run_id in parents):
-            raise ValueError("parents must be a list of run IDs, got "
-                             f"{parents!r}")
-        if mode == "fresh" and len(parents):
-            raise ValueError("mode='fresh' uses no parents. Use 'warm' or "
-                             "'greedy' to start from them")
-        if mode != "fresh" and not len(parents):
-            raise ValueError(f"mode={mode!r} needs parents: the run IDs of "
-                             "earlier sessions, such as find_sessions() gives")
-        if mode == "warm" and self.n_seeds > self.n_trials:
-            raise ValueError(f"n_seeds={self.n_seeds} is more than n_trials="
-                             f"{self.n_trials}, which counts the reused configs")
-
-    def _seeds(self, server, space):
-        """The configs to start from. Gives the warnings about them."""
-        from rehone._recording import model_type
-
-        parents, messages = _seeds.read_parents(
-            self.parents, server, model_type(self.estimator))
-        for message in messages:
-            warnings.warn(message, stacklevel=3)
-        seeds, messages = _seeds.choose(
-            parents, space, self.estimator.get_params(), self.n_seeds)
-        for message in messages:
-            warnings.warn(message, stacklevel=3)
-        return seeds
-
-    def _check_model(self, space, X, y, options):
-        """Try one config without training. Returns its warnings' texts."""
-        config = {name: d.choices[0] if hasattr(d, "choices") else d.low
-                  for name, d in space.items()}
-        model = clone(self.estimator).set_params(**config)
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            train_steps(model, X, y, **options)
-        return [str(w.message) for w in caught
-                if issubclass(w.category, StepTrainingWarning)]
-
-    def _warn(self, messages, given):
-        """Give each warning once, for the line that called `fit`.
-
-        Texts that differ only in their numbers count as the same.
-        """
-        for message in messages:
-            kind = re.sub(r"\d+", "#", message)
-            if kind not in given:
-                given.add(kind)
-                warnings.warn(message, StepTrainingWarning, stacklevel=3)
-
-    def _settings(self, X):
-        from rehone._recording import describe
-
-        settings = self.get_params(deep=False)
-        for name in ("param_distributions", "mlflow_config", "ray_config",
-                     "data_label", "parents"):
-            del settings[name]
-        settings["estimator"] = describe(self.estimator)
-        settings["n_rows"] = _num_samples(X)
-        if len(getattr(X, "shape", ())) > 1:
-            settings["n_columns"] = X.shape[1]
-        return settings
+    def _columns(self, trials):
+        return {"steps": _column(trials, "steps"),
+                "last_score": _column(trials, "last_score")}
 
 
 def _check_space(param_distributions):
@@ -453,16 +489,15 @@ def _best(trials):
     return max(completed, key=lambda trial: trial.score)
 
 
+def _column(trials, name):
+    return np.array([getattr(t, name) for t in trials], dtype=float)
+
+
 def _results(trials):
     """One entry per trial, in the order they started."""
-    def column(name):
-        return np.array([getattr(t, name) for t in trials], dtype=float)
-
-    scores = column("score")
+    scores = _column(trials, "score")
     return {"params": [t.config for t in trials],
             "mean_test_score": scores,
             "rank_test_score": rankdata(-scores, method="min",
                                         nan_policy="omit"),
-            "outcome": np.array([t.outcome for t in trials]),
-            "steps": column("steps"),
-            "last_score": column("last_score")}
+            "outcome": np.array([t.outcome for t in trials])}

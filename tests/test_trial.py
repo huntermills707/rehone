@@ -25,7 +25,7 @@ def make_task(estimator, scoring=None, cpus=None, y=Y, **options):
         lambda model, X, y: model.score(X, y))
     options = {"max_iter": 1000, "checkpoints": _pruning_steps(10, 3, 1000),
                "steps": None, "enable_pruning": True, **options}
-    return _trials.Task(estimator, X, y, np.arange(40), np.arange(40, 50),
+    return _trials.Task(estimator, X, y, [(np.arange(40), np.arange(40, 50))],
                         scorer, options, {"cpu": 1} if cpus is None else cpus)
 
 
