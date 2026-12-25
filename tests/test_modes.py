@@ -10,6 +10,7 @@ import pytest
 from mlflow.tracking import MlflowClient
 from optuna.distributions import CategoricalDistribution as Choice
 from optuna.distributions import FloatDistribution as Float
+from sklearn.linear_model import SGDRegressor
 from sklearn.neural_network import MLPRegressor
 from test_recording import children, trials_file
 from test_sessions import TrialRecord, record
@@ -72,8 +73,10 @@ def test_warm_with_the_seed_of_its_parent():
     warm = fit("warm", [fresh.run_id_], **options)
     assert len(set(tried(fresh) + tried(warm))) == 5 + 4
     assert tried(fit("warm", [fresh.run_id_], **options)) == tried(warm)
-    chained = fit("warm", [warm.run_id_], **options)
-    assert len(set(tried(fresh) + tried(warm) + tried(chained))) == 5 + 4 + 4
+    other = fit("warm", [fresh.run_id_], **{**options, "random_state": 1})
+    assert set(tried(other)) & set(tried(warm)) == set(tried(warm)[:2])
+    both = fit("warm", [fresh.run_id_, warm.run_id_], **options)
+    assert len(set(tried(fresh) + tried(warm) + tried(both))) == 5 + 4 + 4
 
 
 def test_warm_with_four_trials_at_once():
@@ -85,24 +88,24 @@ def test_warm_with_four_trials_at_once():
     assert sorted(origins(search)) == [(str(f), parent) for f in finals[::-1]]
 
 
-@pytest.mark.parametrize("at_once", [1, 4])
-def test_greedy(at_once):
+@pytest.mark.parametrize("at_once, n_trials", [(1, 2), (4, 20)])
+def test_greedy(at_once, n_trials):
     """`n_trials` is ignored, and nothing is pruned."""
-    a, b = session(0.2, 0.9, 0.3), session(0.4)
+    a, b, unused = session(0.2, 0.9, 0.3), session(0.4), session(0.2)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         warnings.simplefilter("ignore", StepTrainingWarning)
-        search = fit("greedy", [a, b], n_seeds=3, n_trials=20,
+        search = fit("greedy", [a, b, unused], n_seeds=3, n_trials=n_trials,
                      max_concurrent_trials=at_once)
     assert sorted(tried(search)) == [0.2, 0.4, 0.9]
     assert set(search.cv_results_["outcome"]) == {"completed"}
     assert search.best_params_ == {"final": 0.9}
     assert len(search.best_estimator_.X_) == 50
-    assert search.enable_pruning is None and search.n_trials == 20
+    assert search.enable_pruning is None and search.n_trials == n_trials
 
     run = mlflow.get_run(search.run_id_)
     assert run.data.tags["rehone.mode"] == "greedy"
-    assert run.data.tags["rehone.parents"] == f"{a},{b}"
+    assert run.data.tags["rehone.parents"] == f"{a},{b},{unused}"
     assert run.data.params["n_trials"] == "3"
     assert run.data.params["enable_pruning"] == "False"
     assert sorted(origins(search)) == [("0.2", a), ("0.4", b), ("0.9", a)]
@@ -120,6 +123,19 @@ def test_pruning(mode, enable_pruning):
     assert outcomes == ["completed"] + ["pruned" if pruned else "completed"] * 2
     params = mlflow.get_run(search.run_id_).data.params
     assert params["enable_pruning"] == str(pruned)
+
+
+@pytest.mark.parametrize("enable_pruning, passes", [(None, 7), (True, 12)])
+def test_greedy_with_partial_fit(enable_pruning, passes):
+    """Its own `fit` without pruning, and `max_iter` passes with it."""
+    parent = record(trials=[TrialRecord({"alpha": 0.1}, [(12, 1)], True,
+                                        "completed")],
+                    **{"rehone.model_type":
+                       "sklearn.linear_model._stochastic_gradient.SGDRegressor"})
+    search = fit("greedy", [parent], {"alpha": Float(0.01, 1)},
+                 SGDRegressor(max_iter=7, tol=None), steps=None, n_seeds=1,
+                 max_iter=12, enable_pruning=enable_pruning)
+    assert search.best_estimator_.t_ == 1 + passes * len(X)
 
 
 @pytest.mark.parametrize("mode, trials", [("warm", 8), ("greedy", 2)])
@@ -158,8 +174,8 @@ def test_tuples_reach_the_model():
 
 def test_fresh_search_is_as_before():
     """The configs of Optuna's own sampler with that seed."""
-    search = fit(n_trials=4, max_concurrent_trials=1)
-    study = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=0))
+    search = fit(n_trials=4, max_concurrent_trials=1, random_state=7)
+    study = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=7))
     assert tried(search) == [
         study.ask(SPACE).params["final"] for _ in range(4)]
     run = mlflow.get_run(search.run_id_)

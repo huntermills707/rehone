@@ -213,7 +213,7 @@ def test_no_connection(store, monkeypatch):
 
 def test_another_model_type(store):
     a, b = record(), record(**{"rehone.model_type": "other.Model"})
-    _, messages = read(a, b, b)
+    _, messages = read(a, b, b, a)
     [message] = messages
     assert "other.Model" in message and MODEL in message
 

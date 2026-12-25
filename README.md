@@ -49,12 +49,12 @@ from rehone import find_sessions
 
 parents = find_sessions()[:3]       # run IDs, newest first
 
-# The 5 best earlier configs, then 15 new ones
+# Up to 5 of the best earlier configs, then new ones: 20 in total
 warm = HoldoutSearch(LGBMClassifier(n_estimators=300), space, mode="warm",
                      parents=parents, n_seeds=5, n_trials=20)
 warm.fit(X_new, y_new)
 
-# The 3 best earlier configs only
+# Up to 3 of the best earlier configs, nothing else
 greedy = HoldoutSearch(LGBMClassifier(n_estimators=300), space, mode="greedy",
                        parents=parents, n_seeds=3)
 greedy.fit(X_new, y_new)
@@ -65,8 +65,12 @@ changed: a config that no longer fits is skipped, and an added parameter takes t
 estimator's own value, so set one that lies in the space.
 
 **Pruning** is on for `fresh` and `warm`, where it can also stop an earlier config, and
-off for `greedy`. Only trials that completed can be reused, so pruning leaves later
-sessions fewer configs to start from. `enable_pruning` overrides this in every mode.
+off for `greedy`. `enable_pruning` overrides this in every mode.
+
+**Only trials that completed can be reused**, and with pruning few do: a search of 30
+trials may complete only one or two. A warning says when there are fewer than `n_seeds`.
+To have more to choose from, name several parents, or set `enable_pruning=False` on the
+searches you want to start from later, which then take longer.
 
 Without pruning, models that train through `partial_fit`, such as `SGDClassifier`, use
 their own `fit`. In `greedy` they may therefore train another number of passes than

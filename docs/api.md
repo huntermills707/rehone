@@ -66,7 +66,7 @@ HoldoutSearch(
 - **From a thread:** call `ray.init()` in the main thread first. Otherwise Ray stops
   when your thread ends.
 - **`n_trials` by mode:** `warm` counts the reused configs, so `n_trials=20,
-  n_seeds=5` runs 5 old and 15 new. `greedy` trains the reused configs only, at most
+  n_seeds=5` runs up to 5 old ones and fills up with new ones. `greedy` trains the reused configs only, at most
   `n_seeds`, and ignores `n_trials`.
 - **`max_iter`** does not apply to a model that gets a plain `fit`. With pruning
   off, that includes models detected through `partial_fit`.
@@ -93,7 +93,9 @@ scores are only used to rank them.
 - **Which configs:** only trials that completed. Every parent's best comes first, then
   every second best, and so on, however large the session was. Among equal ranks, the
   parent listed first goes first. The same config is used once.
-- **Fewer than `n_seeds`** usable configs give a warning. None at all is an error.
+- **Fewer than `n_seeds`** usable configs give a warning. None at all is an error. With
+  pruning, a search of 30 trials may complete only one or two, so name several parents, or
+  search with `enable_pruning=False`, to have more to choose from.
 - **Outside the current space:** a config with such a value is skipped for the next best,
   with a warning.
 - **Added parameters** take the estimator's own value, which must be set and lie in the
