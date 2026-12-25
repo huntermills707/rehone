@@ -36,9 +36,7 @@ what concerns the parameters it doesn't have.
 own class, or a list of pairs of row index arrays. The default is 5. A whole number SHALL
 mean stratified folds for a classifier with binary or multiclass labels and plain ones
 otherwise, without shuffling. The folds SHALL be made once per search, so that every trial
-uses the same ones. `fit` SHALL pass `groups` to a splitter. The kinds of input, the reading of
-index arrays as row positions, and the errors about `groups` SHALL be as for `validation` in
-`holdout-search`.
+uses the same ones.
 
 #### Scenario: Classifier
 - **WHEN** a classifier is searched with the default `cv`
@@ -52,13 +50,21 @@ index arrays as row positions, and the errors about `groups` SHALL be as for `va
 - **WHEN** `cv` is `ShuffleSplit(n_splits=4)` without a `random_state`
 - **THEN** all trials of the search use the same four splits
 
-#### Scenario: Grouped rows
-- **WHEN** `cv` is `GroupKFold(5)` and `fit` gets `groups`
-- **THEN** no group has rows on both sides of any fold
-
 #### Scenario: Rows sorted by time
 - **WHEN** `cv` is `TimeSeriesSplit(5)`
 - **THEN** every fold trains only on rows before those it is scored on
+
+#### Scenario: Not usable
+- **WHEN** `cv` is 1, gives no split, or gives one with an empty side
+- **THEN** an error says so before Ray starts and before anything is recorded
+
+### Requirement: Groups and kinds of input
+`fit` SHALL pass `groups` to a splitter. The kinds of input, the reading of index arrays as row
+positions, and the errors about `groups` SHALL be as for `validation` in `holdout-search`.
+
+#### Scenario: Grouped rows
+- **WHEN** `cv` is `GroupKFold(5)` and `fit` gets `groups`
+- **THEN** no group has rows on both sides of any fold
 
 #### Scenario: Groups with a whole number
 - **WHEN** `fit` gets `groups` while `cv` is a whole number
@@ -75,10 +81,6 @@ index arrays as row positions, and the errors about `groups` SHALL be as for `va
 #### Scenario: Precomputed kernel
 - **WHEN** the estimator is `SVC(kernel="precomputed")` and `X` is a square kernel matrix
 - **THEN** every fold gets the matching rows and columns, as in sklearn
-
-#### Scenario: Not usable
-- **WHEN** `cv` is 1, gives no split, or gives one with an empty side
-- **THEN** an error says so before Ray starts and before anything is recorded
 
 ### Requirement: Scoring a config
 A trial SHALL train an unfitted copy of the model once per fold, with the model's own `fit`,

@@ -8,7 +8,7 @@
 ## 2. Training on folds
 
 - [ ] 2.1 Update `docs/api.md` first: the `CVSearch` signature, what `cv` takes, the error for `groups` with a whole number, the columns of `cv_results_`, parents of either class, that `max_iter` has no counterpart, that early stopping of LightGBM and XGBoost must be off, and that a model class must inherit from `BaseEstimator`. Keep the "not built yet" marks until 3.2. Verify that nothing there contradicts the specs
-- [ ] 2.2 Add the folds (D3), with a function that needs no Ray. Verify with tests for each scenario under "Folds", for a multilabel target, boolean masks, the user's own class with `groups` of the wrong length, and one split. Kinds of input and the precomputed kernel are checked in 2.3
+- [ ] 2.2 Add the folds (D3), with a function that needs no Ray. Verify with tests for each scenario under "Folds" and "Groups and kinds of input", for a multilabel target, boolean masks, the user's own class with `groups` of the wrong length, and one split. Kinds of input and the precomputed kernel are checked in 2.3
 - [ ] 2.3 Train and score one config on the folds, and refit with a plain `fit` (D2). Verify with tests without Ray for each scenario under "Scoring a config": kinds of input, a precomputed kernel, a stage that edits its input with the caller's `X` unchanged, LightGBM and XGBoost with more than 1000 trees and with early stopping, a fold that raises, and one whose score is not a number. Compare the fold scores with fitting and scoring each fold by hand, since the code itself uses `cross_val_score`
 
 ## 3. CVSearch
