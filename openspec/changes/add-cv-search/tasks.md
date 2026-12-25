@@ -19,7 +19,7 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Add a cross-validated session to the remote retraining test, as a parent of a greedy holdout search, against the separate Ray cluster, MLflow server and S3-style store
-- [ ] 4.2 Run the full suite on 3.11 and 3.14 with the `integrations` group and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
-- [ ] 4.3 Count the new code without comments, docstrings and blank lines, apart from what moved, and report it against the guess of 100
-- [ ] 4.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 3b built, and what a later change needs to know. Add pruning between folds and folds in parallel to `docs/backlog.md`. Verify that nothing left contradicts the specs
+- [x] 4.1 Add a cross-validated session to the remote retraining test, as a parent of a greedy holdout search, against the separate Ray cluster, MLflow server and S3-style store
+- [x] 4.2 Run the full suite on 3.11 and 3.14 with the `integrations` group and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
+- [x] 4.3 Count the new code without comments, docstrings and blank lines, apart from what moved, and report it against the guess of 100
+- [x] 4.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 3b built, and what a later change needs to know. Add pruning between folds and folds in parallel to `docs/backlog.md`. Verify that nothing left contradicts the specs

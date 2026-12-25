@@ -60,3 +60,22 @@ staying small is a requirement.
 - **Idea:** values declared on the search, used before the estimator's own. Only the dict
   passed to `_seeds.choose` would change.
 - **Do it when:** setting the value on the estimator turns out to be a nuisance.
+
+## Prune between folds
+
+- **Today:** every trial of `CVSearch` trains all its folds, however poor the first ones are.
+- **Idea:** report the mean so far after each fold, with the number of folds as the step, and
+  let the scheduler that `HoldoutSearch` uses stop poor trials. A pruned trial would have no
+  mean, so it can't be reused, as today.
+- **Watch out:** folds differ in difficulty. Trials are only comparable after the same number
+  of folds, and with few folds there is little to save.
+- **Do it when:** someone cross-validates models slow enough for it to matter.
+
+## Folds in parallel
+
+- **Today:** the folds of a trial run one after another, and `max_concurrent_trials` trials at
+  once. That uses the machine well, except at the end of a search, or when there are fewer
+  trials than room for them, as in `greedy`.
+- **Idea:** train each fold as a Ray task with a trial's resources. The API stays the same.
+- **Do it when:** few configs with slow models and many folds, such as leave-one-group-out,
+  leave a cluster idle.

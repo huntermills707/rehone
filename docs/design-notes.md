@@ -322,6 +322,23 @@ The check used the template's `StepwisePipeline`, which ignores its own
   final fit adds about 1.3 s, mostly to start a process.
 - **Python:** Ray, Optuna and MLflow install on 3.11 to 3.14.
 
+## Cross-validation
+
+**Decided** in `add-cv-search`:
+
+- **A class of its own, `CVSearch`,** next to `HoldoutSearch`, with a private base class for
+  what they share. One class with both `validation` and `cv` would have parameters that do
+  nothing, depending on another one.
+- **One plain `fit` per fold, no pruning.** A trial's score is the mean over its folds.
+- **Folds run one after another,** and several trials at once. 12 trials of 5 LightGBM folds
+  take 2.5 s, 4 at a time.
+- **A fold that fails fails the trial.** The mean of the others would compare configs on
+  different rows.
+- **`groups` with a whole number for `cv` is an error,** where sklearn only warns.
+- **Sessions of either class can be parents of both,** without a warning: configs are ranked
+  within their own session and trained again.
+- Pruning between folds, and folds in parallel, are in the [backlog](backlog.md).
+
 ## Lessons from the template
 
 - **Report less often.** With small data a trial took 19 to 27 s through Ray,

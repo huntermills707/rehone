@@ -164,12 +164,12 @@ def test_s3(store, s3, other_cluster, mlflow_server, tmp_path):
 
 RETRAIN = """
 import sys
-mode, library, month, server, artifacts, storage = sys.argv[1:]
+kind, mode, library, month, server, artifacts, storage = sys.argv[1:]
 
 import numpy as np
 from optuna.distributions import FloatDistribution, IntDistribution
 from rehone import (
-    HoldoutSearch, MLflowConfig, RayConfig, _recording, find_sessions)
+    CVSearch, HoldoutSearch, MLflowConfig, RayConfig, _recording, find_sessions)
 
 if library == "lightgbm":
     from lightgbm import LGBMClassifier
@@ -194,13 +194,17 @@ X = random.normal(size=(400, 4))
 y = (X[:, 0] + int(month) * X[:, 1] + random.normal(size=400) > 0).astype(int)
 where = MLflowConfig(server, "churn", artifacts or None)
 parents = find_sessions(where, "prod")
-search = HoldoutSearch(
+if kind == "CVSearch":
+    Search, options = CVSearch, {"cv": 3}
+else:
+    # Pruning could leave the first session a single trial to reuse
+    Search = HoldoutSearch
+    options = {"enable_pruning": False if mode == "fresh" else None}
+search = Search(
     model, {"learning_rate": FloatDistribution(0.01, 0.3, log=True),
             "max_depth": IntDistribution(2, 6)},
     n_trials=6, n_seeds=2, mode=mode, parents=parents, scoring="roc_auc",
-    # Pruning could leave the first session a single trial to reuse
-    enable_pruning=False if mode == "fresh" else None,
-    max_concurrent_trials=2, mlflow_config=where, data_label="prod",
+    **options, max_concurrent_trials=2, mlflow_config=where, data_label="prod",
     ray_config=RayConfig("auto", storage)).fit(X, y)
 search.best_estimator_.predict(X)
 print("RUN", search.run_id_, len(search.cv_results_["params"]))
@@ -210,7 +214,9 @@ print("RUN", search.run_id_, len(search.cv_results_["params"]))
 @pytest.mark.parametrize("library, stored", [
     ("lightgbm", "served"), ("lightgbm", "s3"), ("xgboost", "s3")])
 def test_retraining(library, stored, store, tmp_path, request):
-    """Three months, each a process of its own, as a scheduled job would be."""
+    """Four months, each a process of its own, as a scheduled job would be.
+
+    The third is cross-validated, and a parent of the greedy holdout search."""
     pytest.importorskip(library)
     if stored == "s3":
         request.getfixturevalue("s3")  # before the cluster, as below
@@ -221,11 +227,12 @@ def test_retraining(library, stored, store, tmp_path, request):
     (tmp_path / "code").mkdir()
     (tmp_path / "code" / "retrain.py").write_text(RETRAIN)
     earlier = []
-    for month, (mode, trials) in enumerate(
-            [("fresh", 6), ("warm", 6), ("greedy", 2)]):
+    for month, (kind, mode, trials) in enumerate([
+            ("HoldoutSearch", "fresh", 6), ("HoldoutSearch", "warm", 6),
+            ("CVSearch", "warm", 6), ("HoldoutSearch", "greedy", 2)]):
         result = subprocess.run(
-            [sys.executable, "code/retrain.py", mode, library, str(month),
-             f"http://user:pw-8c1f@{server}", artifacts, storage],
+            [sys.executable, "code/retrain.py", kind, mode, library,
+             str(month), f"http://user:pw-8c1f@{server}", artifacts, storage],
             capture_output=True, text=True, timeout=100, env=dict(os.environ))
         assert result.returncode == 0, (
             result.stdout[-2000:] + result.stderr[-3000:])
@@ -238,11 +245,14 @@ def test_retraining(library, stored, store, tmp_path, request):
         assert all(address.startswith(place) for _, address in read)
         [(run_id, number)] = [line[1:] for line in lines if line[:1] == ["RUN"]]
         assert int(number) == trials
+        client = MlflowClient(store)
+        assert client.get_run(run_id).data.tags["rehone.session"] == kind
         origins = [run.data.tags.get("rehone.parent") for run in
-                   MlflowClient(store).search_runs(
-                       [MlflowClient(store).get_experiment_by_name(
-                           "churn").experiment_id],
+                   client.search_runs(
+                       [client.get_experiment_by_name("churn").experiment_id],
                        f"tags.mlflow.parentRunId = '{run_id}'")]
         named = [o for o in origins if o]
         assert len(named) == (2 if earlier else 0) and set(named) <= set(earlier)
+        # The newest session comes first, so its best config is always reused
+        assert not earlier or earlier[-1] in named
         earlier.append(run_id)
