@@ -78,6 +78,10 @@ positions, and the errors about `groups` SHALL be as for `validation` in `holdou
 - **WHEN** `X` is an array, a DataFrame whose index doesn't start at 0, a sparse matrix, or a list of texts for a pipeline with a vectorizer
 - **THEN** the search works, and gives the model the same kind of input
 
+#### Scenario: Kinds of target
+- **WHEN** `y` is a sparse multilabel matrix, or there is no `y` and the scorer is the user's own function of model, `X` and `y`
+- **THEN** the search works, as the holdout search does, and the scorer gets None for a missing `y`
+
 #### Scenario: Precomputed kernel
 - **WHEN** the estimator is `SVC(kernel="precomputed")` and `X` is a square kernel matrix
 - **THEN** every fold gets the matching rows and columns, as in sklearn
@@ -101,7 +105,7 @@ score is not a number, the trial SHALL fail.
 - **THEN** every fold uses it, without an error
 
 #### Scenario: Early stopping that needs validation rows
-- **WHEN** the estimator is an `XGBClassifier` with `early_stopping_rounds=5`, or a LightGBM model with its own early stopping on
+- **WHEN** the estimator is an `XGBClassifier` with `early_stopping_rounds=5`, or a boosted LightGBM model with its own early stopping on, also as the last stage of a pipeline
 - **THEN** an error names the parameter, before Ray starts and before anything is recorded
 
 #### Scenario: One fold fails
@@ -109,7 +113,7 @@ score is not a number, the trial SHALL fail.
 - **THEN** the trial is recorded as failed with that error, its other folds don't count, and the search goes on
 
 #### Scenario: Stage that edits its input
-- **WHEN** a pipeline's stage changes `X` in place
+- **WHEN** a pipeline's stage changes an array, DataFrame or sparse matrix in place
 - **THEN** every fold still gets the original rows, and the caller's `X` is unchanged
 
 ### Requirement: Best config over folds
