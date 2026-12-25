@@ -106,7 +106,7 @@ value, however they are written.
 - **THEN** the trial gets the dict from the current space
 
 #### Scenario: Whole numbers and floats
-- **WHEN** a parameter had an integer range and now has a float range that covers the earlier value
+- **WHEN** a parameter had an integer range and now has a float range that covers the earlier value, or the other way round with a whole number
 - **THEN** the config is reused
 
 #### Scenario: Equal numbers
@@ -196,7 +196,8 @@ trial runs and before a session is recorded.
 The system SHALL provide `find_sessions(mlflow_config=None, data_label=None)`. It SHALL
 return the run IDs of the finished sessions in the experiment a search with that config
 would record to, newest first. With `data_label`, only sessions with that label SHALL be
-listed. It SHALL create no run, not create the experiment it looks for, and start no Ray.
+listed. It SHALL create no run, not create the experiment it looks for, and start no
+Ray. MLflow itself may set up a new local store, with its `Default` experiment.
 
 #### Scenario: By label
 - **WHEN** the experiment holds sessions labelled `prod` and `sample`, and `data_label="prod"`
@@ -207,8 +208,12 @@ listed. It SHALL create no run, not create the experiment it looks for, and star
 - **THEN** none of them are listed
 
 #### Scenario: Nothing recorded yet
-- **WHEN** the experiment doesn't exist
+- **WHEN** the config names an experiment that doesn't exist
 - **THEN** the list is empty, and the experiment still doesn't exist
+
+#### Scenario: New local store
+- **WHEN** no experiment is named, and the local store doesn't exist yet
+- **THEN** the list is empty
 
 #### Scenario: Another artifact location
 - **WHEN** the config names an `artifact_location` that differs from the experiment's

@@ -9,7 +9,7 @@ one that gave it its position.
 
 #### Scenario: Warm session
 - **WHEN** a warm search with two parents has been fitted
-- **THEN** its run holds the mode `warm` and both run IDs, and each reused trial's run names one of them
+- **THEN** its run holds the mode `warm` and both run IDs, and for each reused config one trial's run names one of them
 
 #### Scenario: New config
 - **WHEN** a trial's config differs from every reused one

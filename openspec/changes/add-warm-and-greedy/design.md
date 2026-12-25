@@ -70,7 +70,8 @@ For each earlier config, in order:
 3. Compare each value with its distribution. For categorical parameters, find the choice
    with the same JSON form and use the one from the space, which restores tuples and dict
    keys. For numbers, check the bounds and the step. A float range also takes integers, and
-   turns them into floats; an integer range takes only integers; a boolean is no number.
+   turns them into floats; an integer range takes whole floats, and
+   turns them into integers; a boolean is no number.
 
 NumPy numbers become Python ones before any of this.
 
@@ -83,7 +84,8 @@ json.dumps(json.loads(text, parse_float=number), sort_keys=True)
 
 `number` turns a whole float into an integer, so `0.0` equals `0`, while `1`, `True` and
 `"1"` stay apart. The round trip makes dict keys text before they are sorted. A value that
-can't be written as JSON, such as a `StandardScaler()` on the estimator, equals nothing. The same function serves
+can't be written as JSON, such as a `StandardScaler()` on the estimator, equals nothing; the callback above raises
+`AttributeError` for it, besides JSON's own `TypeError` and `ValueError`. The same function serves
 choices, duplicates, the comparison in step 1 and recognising reused trials (D5).
 
 If no config is usable, the error lists every parameter that stood in the way: for added

@@ -9,7 +9,7 @@
 ## 2. Reading sessions
 
 - [ ] 2.1 Split finding the experiment from creating it (D6). Verify that the existing location tests pass unchanged
-- [ ] 2.2 Add and export `find_sessions`. Verify with tests for each scenario under "Finding sessions", a label with a quote in it, an experiment from the environment, a conflicting `artifact_location` being ignored, and that Ray is not imported
+- [ ] 2.2 Add and export `find_sessions`. Verify with tests for each scenario under "Finding sessions", a label with a quote in it, a local store that doesn't exist yet, an experiment from the environment, a conflicting `artifact_location` being ignored, and that Ray is not imported
 - [ ] 2.3 Read parents: format checked, model type compared (D3). Verify with tests for a missing run, a run that is no session, a session without a trials file, an unknown format, a parent ended by Ctrl-C, one still running, and a different model type, that errors show the server without its password, and that no progress bar, file or changed setting is left behind
 
 ## 3. Modes
