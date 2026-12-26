@@ -5,6 +5,8 @@ import json
 import pickle
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 import mlflow
 import numpy as np
@@ -399,14 +401,29 @@ def test_config_outside_the_space(trained):
     assert result.incumbent.final == 0.5 and result.parent_run_id == parent
 
 
-def test_config_pruned_in_this_search(trained):
-    """The others are at the first checkpoint before it."""
-    model = Scripted(length=60)
-    parent = earlier(model, {"final": 0.1, "wait": 0.8}, *(
-        {"final": final, "wait": 0.0} for final in (0.7, 0.8, 0.9)))
-    search = fit(model=model, space={**SPACE, "wait": Float(0, 1)}, n_seeds=4,
-                 steps=SCRIPTED, mode="greedy", parents=[parent],
-                 enable_pruning=True)
+class LastToReport(Scripted):
+    """With 0.1, waits until another trial is past its first checkpoint."""
+
+    def __init__(self, final=0.0, length=60, folder="."):
+        super().__init__(final, length=length)
+        self.folder = folder
+
+    def fit(self, X, y, previous=None):
+        sign = Path(self.folder, "past the first checkpoint")
+        if previous is not None:
+            sign.touch()
+        for _ in range(600):
+            if self.final != 0.1 or sign.exists():
+                return super().fit(X, y, previous)
+            time.sleep(0.1)
+        raise AssertionError("no other trial came first")
+
+
+def test_config_pruned_in_this_search(trained, tmp_path):
+    model = LastToReport(folder=str(tmp_path))
+    parent = earlier(model, *({"final": f} for f in (0.1, 0.7, 0.8, 0.9)))
+    search = fit(model=model, n_seeds=4, steps=SCRIPTED, mode="greedy",
+                 parents=[parent], enable_pruning=True)
     outcomes = {config["final"]: outcome for config, outcome in zip(
         search.cv_results_["params"], search.cv_results_["outcome"])}
     assert outcomes[0.1] == "pruned"
