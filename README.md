@@ -9,8 +9,8 @@ changes. Each session can start from what earlier sessions learned:
 
 An sklearn-style interface over Ray Tune, Optuna and MLflow.
 
-**Status: early.** All three work with `HoldoutSearch` and `CVSearch`; there is no
-release yet. The plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
+**Status: early.** All three work with `HoldoutSearch` and `CVSearch`, and `challenger`
+compares the result with the model it would replace; there is no release yet. The plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
 [docs/design-notes.md](docs/design-notes.md) and the target API in
 [docs/api.md](docs/api.md).
 
@@ -78,6 +78,28 @@ before; `enable_pruning=True` avoids that.
 
 See [Starting from earlier sessions](docs/api.md#starting-from-earlier-sessions) for how
 configs are chosen.
+
+## Is the new model better?
+
+Hold some rows back from `fit`, and compare the new model with the one it would replace on
+those:
+
+```python
+result = greedy.challenger(X_test, y_test, min_gain=0.005)
+result.gain                          # above 0 if the new model scored higher
+
+# The new model if it gained more than `min_gain`, else the earlier config, also
+# trained on today's data
+model = result.estimator if result.is_better else result.incumbent
+```
+
+By default, the incumbent is the best config of the first parent, so list the session whose
+config you use first. To compare with the model in production itself, pass it:
+`greedy.challenger(X_test, y_test, incumbent=production_model)`.
+
+**On few test rows the gain is mostly noise:** with 200 rows, one of our random forests beat
+an equal one by up to 2 points of accuracy. The comparison is recorded in MLflow; deploying is
+up to you. See [Comparing with an incumbent](docs/api.md#comparing-with-an-incumbent).
 
 ## Small data
 

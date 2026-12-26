@@ -5,8 +5,10 @@ import math
 import numbers
 import re
 import warnings
+from dataclasses import dataclass
 from fractions import Fraction
 from itertools import islice
+from typing import Any
 
 import numpy as np
 from scipy.stats import rankdata
@@ -14,14 +16,28 @@ from sklearn.base import BaseEstimator, clone, is_classifier
 from sklearn.exceptions import FitFailedWarning
 from sklearn.metrics import check_scoring
 from sklearn.model_selection import check_cv
-from sklearn.utils import indexable
-from sklearn.utils.validation import _num_samples
+from sklearn.utils import _safe_indexing, indexable
+from sklearn.utils.validation import _num_samples, check_is_fitted
 
 from rehone import _locations, _seeds
 from rehone._steps import (
     Resume, StepTrainingWarning, detect, last_stage, refuse_early_stopping,
     train_steps,
 )
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """What `challenger` found."""
+
+    estimator: Any  # the search's `best_estimator_`
+    config: dict
+    score: float
+    incumbent: Any  # the model it was compared with
+    incumbent_score: float
+    gain: float  # positive if the new model scored higher
+    is_better: bool  # whether the gain is larger than `min_gain`
+    parent_run_id: str | None  # None for a model passed as `incumbent`
 
 
 class _Search(BaseEstimator):
@@ -140,6 +156,114 @@ class _Search(BaseEstimator):
         self._task = task
         self._earlier = earlier
         return self
+
+    def challenger(self, X_test, y_test, incumbent=None, min_gain=0.0):
+        """Compare ``best_estimator_`` with the model it would replace.
+
+        Both are scored on the same rows, with the scorer of the search. The
+        comparison is recorded in the search's MLflow run, in place of an
+        earlier one. Nothing is promoted or deployed.
+
+        Parameters
+        ----------
+        X_test, y_test : as for ``fit``
+            Rows that neither model has seen. ``best_estimator_`` was trained on
+            all rows passed to ``fit``, including the validation rows.
+        incumbent : fitted estimator, optional
+            Such as the model in production. None trains the best config of the
+            first parent again, on the data passed to ``fit`` and with the same
+            resources as ``best_estimator_``. So list the session whose config
+            is in use first. That needs the training data, which a search
+            restored from a pickle doesn't have.
+        min_gain : float
+            The gain must be larger than this to count as better, in the units
+            of the scorer. On few test rows, a model often "wins" against an
+            equal one: with 0, that is up to half of the time.
+
+        Returns
+        -------
+        result
+            With ``estimator``, ``config`` and ``score`` of the new model,
+            ``incumbent`` and ``incumbent_score``, the ``gain``, ``is_better``,
+            and ``parent_run_id``: the session that the incumbent's config came
+            from, or None for a model passed as ``incumbent``.
+
+        Examples
+        --------
+        ::
+
+            result = search.challenger(X_test, y_test, min_gain=0.005)
+            model = result.estimator if result.is_better else result.incumbent
+        """
+        if not isinstance(min_gain, numbers.Real) or not (
+                0 <= min_gain < math.inf):
+            raise ValueError("min_gain must be a finite number of at least 0, "
+                             f"got {min_gain!r}")
+        check_is_fitted(self, "run_id_")
+        X_test, y_test = indexable(X_test, y_test)
+        scorer = check_scoring(self.estimator, self.scoring)
+        parent, config = None, None  # config: what has to be trained
+        if incumbent is None:
+            parent, config = self._incumbent_config()
+            if config is None:
+                incumbent = self.best_estimator_
+
+        from mlflow.tracking import MlflowClient
+
+        from rehone import _recording
+
+        server = _locations.tracking(
+            self.mlflow_config or _locations.MLflowConfig())
+        client = MlflowClient(server.value)
+        run = _seeds.find_run(client, self.run_id_)
+        if run is None or run.info.lifecycle_stage == "deleted":
+            raise ValueError(
+                f"The run {self.run_id_!r} of this search "
+                f"{'does not exist' if run is None else 'was deleted'}. "
+                f"MLflow server: {server}")
+
+        score = _test_score(scorer, self.best_estimator_, X_test, y_test,
+                            "best_estimator_")
+        if config is not None:
+            incumbent = self._train(config)
+        incumbent_score = score if incumbent is self.best_estimator_ else (
+            _test_score(scorer, incumbent, X_test, y_test, "the incumbent"))
+        gain = score - incumbent_score
+        result = Comparison(
+            self.best_estimator_, self.best_params_, score, incumbent,
+            incumbent_score, gain, bool(gain > min_gain),
+            parent and parent.run_id)
+        _recording.add_comparison(client, self.run_id_, result, min_gain)
+        return result
+
+    def _incumbent_config(self):
+        """The first parent, and its best config. None instead of the config if
+        it is the best one of this search too."""
+        from rehone._recording import model_type
+
+        parent = self._earlier
+        if parent is None:
+            raise ValueError("This search has no parents to compare with. "
+                             f"{_seeds.PASS_A_MODEL}")
+        config = _seeds.restore(parent, self.param_distributions,
+                                self.estimator, model_type(self.estimator))
+        if _seeds.same_config(config, self.best_params_, self.estimator):
+            return parent, None
+        if not hasattr(self, "_task"):
+            raise ValueError(
+                "The training data isn't stored with a search that was "
+                f"pickled, so the best config of the parent {parent.run_id!r} "
+                f"can't be trained. {_seeds.PASS_A_MODEL}")
+        return parent, config
+
+    def _train(self, config):
+        """Train a config as `fit` trains the best one."""
+        _locations.connect(self.ray_config or _locations.RayConfig())
+        from rehone import _trials  # imports Ray, which `connect` prepares
+
+        resources = _check_resources(self._task.resources)
+        with _trials.held(self._task) as fetch:
+            return _trials.refit(fetch, config, resources)
 
     def __getstate__(self):
         # A copy, as this can be the object's own `__dict__`
@@ -671,6 +795,17 @@ def _check_resources(resources):
         raise ValueError(f"No machine in the Ray cluster has {resources} for "
                          "a trial")
     return resources
+
+
+def _test_score(scorer, model, X, y, name):
+    rows = np.arange(_num_samples(X))
+    # Selecting rows copies them, as a pipeline's stage may edit its input
+    held_out = [None if data is None else _safe_indexing(data, rows)
+                for data in (X, y)]
+    score = float(scorer(model, *held_out))
+    if math.isnan(score):
+        raise ValueError(f"The test score of {name} is not a number")
+    return score
 
 
 def _best(trials):

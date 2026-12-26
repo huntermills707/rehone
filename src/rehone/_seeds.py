@@ -14,7 +14,7 @@ from rehone import _locations
 
 MODES = ("fresh", "warm", "greedy")
 _NOTHING = object()  # None can be a value
-_PASS_A_MODEL = "Pass a fitted model as incumbent instead"
+PASS_A_MODEL = "Pass a fitted model as incumbent instead"
 
 
 class Parent(NamedTuple):
@@ -219,7 +219,7 @@ def restore(parent, space, estimator, model_type):
         raise ValueError(
             f"The parent {parent.run_id!r} searched another type of model: "
             f"{parent.model_type}. The estimator is {model_type}. "
-            f"{_PASS_A_MODEL}")
+            f"{PASS_A_MODEL}")
     own_values = estimator.get_params()
     config = {}
     for name, value in parent.best.items():
@@ -233,7 +233,7 @@ def restore(parent, space, estimator, model_type):
             raise ValueError(
                 f"The parent {parent.run_id!r} had {name!r} as {form}, which is "
                 "neither in the search space nor set on the estimator. JSON may "
-                f"have changed its type. {_PASS_A_MODEL}")
+                f"have changed its type. {PASS_A_MODEL}")
         config[name] = value
     try:
         clone(estimator).set_params(**config)
@@ -241,7 +241,7 @@ def restore(parent, space, estimator, model_type):
     except (AttributeError, TypeError, ValueError) as error:
         raise ValueError(
             f"The estimator doesn't accept the best config of the parent "
-            f"{parent.run_id!r}, {config}: {error}. {_PASS_A_MODEL}") from error
+            f"{parent.run_id!r}, {config}: {error}. {PASS_A_MODEL}") from error
     return config
 
 

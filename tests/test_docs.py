@@ -10,6 +10,7 @@ import sklearn.model_selection
 from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
+from test_sessions import TrialRecord, record
 from toys import MadeUpBooster, Scripted
 
 import rehone
@@ -123,6 +124,61 @@ def test_readme_retraining(names):
     assert names["parents"] == [names["search"].run_id_]
     assert len(names["warm"].cv_results_["params"]) == 6
     assert 1 <= len(names["greedy"].cv_results_["params"]) <= 3
+
+
+@pytest.fixture
+def greedy(names):
+    """A search whose parent's best config is not the best one now."""
+    a, b = (TrialRecord({"num_leaves": leaves}, [(None, score)], True,
+                        "completed") for leaves, score in ((9, 1), (2, 0)))
+    parent = record(trials=[a, b], **{
+        "rehone.model_type": "lightgbm.sklearn.LGBMClassifier"})
+    X, y = names["X"], names["y"]
+    # Scored so that 2 leaves are always the best
+    search = rehone.HoldoutSearch(
+        names["LGBMClassifier"](n_estimators=5, verbose=-1),
+        {"num_leaves": optuna.distributions.IntDistribution(2, 9)},
+        scoring=fewest_leaves, mode="greedy", parents=[parent],
+        n_seeds=2).fit(X, y)
+    deployed = []
+    names.update(greedy=search, X_test=X, y_test=y, deploy=deployed.append,
+                 production_model=names["LGBMClassifier"](
+                     n_estimators=5, num_leaves=2, verbose=-1).fit(X, y))
+    return search, parent, deployed
+
+
+def fewest_leaves(model, X, y):
+    return -model.num_leaves
+
+
+def test_last_months_config(names, greedy):
+    search, parent, deployed = greedy
+    code = example("Compare with last month's config")
+    exec(code, names)
+    assert deployed == [search.best_estimator_]
+    assert names["in_use"] == search.run_id_
+    exec(code.replace("0.005", "100"), names)
+    assert deployed[1] is names["result"].incumbent
+    assert deployed[1].num_leaves == 9
+    assert names["in_use"] == parent
+
+
+def test_production(names, greedy):
+    search, _, deployed = greedy
+    code = example("Compare with production")
+    exec(code, names)  # an equal model
+    assert deployed == [] and names["result"].gain == 0
+    names["production_model"] = names["production_model"].set_params(
+        num_leaves=3)
+    exec(code, names)
+    assert deployed == [search.best_estimator_]
+
+
+def test_readme_comparison(names, greedy):
+    code = re.search(r"## Is the new model better\?\n.*?```python\n(.*?)```",
+                     (ROOT / "README.md").read_text(), re.S)[1]
+    exec(code, names)
+    assert names["model"] is greedy[0].best_estimator_
 
 
 def test_readme(names):

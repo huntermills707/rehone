@@ -4,7 +4,7 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Everything is built except `challenger` (`add-challenger`).
+adds them settles. Everything here is built.
 
 | Name | For | Added by |
 |---|---|---|
@@ -12,8 +12,9 @@ adds them settles. Everything is built except `challenger` (`add-challenger`).
 | `HoldoutSearch`, `MLflowConfig`, `RayConfig` | Searching | `add-fresh-search` |
 | `find_sessions` | Finding parents | `add-warm-and-greedy` |
 | `CVSearch` | Cross-validated search | `add-cv-search` |
+| `challenger`, a method of both searches | Comparing with an incumbent | `add-challenger` |
 
-All are imported from `rehone`. The training loop, `train_steps`, is internal;
+All but the method are imported from `rehone`. The training loop, `train_steps`, is internal;
 reconsider after `add-epoch-training`.
 
 ## HoldoutSearch
@@ -51,7 +52,7 @@ HoldoutSearch(
 )
 ```
 
-- **Methods:** `fit(X, y, groups=None)`, and from `add-challenger`,
+- **Methods:** `fit(X, y, groups=None)` and
   `challenger(X_test, y_test, incumbent=None, min_gain=0.0)`: see
   [Comparing with an incumbent](#comparing-with-an-incumbent).
 - **After `fit`:** `best_params_`, `best_score_`, `best_estimator_`,
@@ -483,7 +484,7 @@ greedy = HoldoutSearch(pipeline, space, mode="greedy", parents=parents,
                        n_seeds=3, **where).fit(X_new, y_new)
 ```
 
-**Compare with last month's config** (not built yet)
+**Compare with last month's config**
 
 ```python
 result = greedy.challenger(X_test, y_test, min_gain=0.005)
@@ -496,7 +497,7 @@ else:
 # Keep `in_use`, and list it first next month: parents=[in_use, ...]
 ```
 
-**Compare with production** (not built yet)
+**Compare with production**
 
 ```python
 result = greedy.challenger(X_test, y_test, incumbent=production_model)

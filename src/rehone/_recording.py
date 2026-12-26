@@ -109,6 +109,20 @@ class Session:
         }, "trials.json")
 
 
+def add_comparison(client, run_id, result, min_gain):
+    """Record what `challenger` found, in place of an earlier comparison."""
+    now = get_current_time_millis()
+    incumbent = result.parent_run_id or model_type(result.incumbent)
+    client.log_batch(
+        run_id,
+        metrics=[Metric("challenger_score", result.score, now, 0),
+                 Metric("incumbent_score", result.incumbent_score, now, 0),
+                 Metric("challenger_gain", result.gain, now, 0)],
+        tags=[RunTag("rehone.incumbent", incumbent),
+              RunTag("rehone.min_gain", str(min_gain)),
+              RunTag("rehone.is_better", str(result.is_better))])
+
+
 def describe(estimator):
     """An estimator with all its parameters, as text."""
     with sklearn.config_context(print_changed_only=False):
