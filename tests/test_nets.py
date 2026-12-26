@@ -107,9 +107,10 @@ def test_longer_than_max_iter(pruning, data):
     assert epochs(clone(fitted).fit(*data)) == 10
 
 
-@pytest.mark.filterwarnings("ignore::rehone.StepTrainingWarning")
 def test_callbacks_see_the_nets_own_length(data):
-    fitted = run(net(callbacks=[SeenLength()]), data, max_iter=10)[-1].estimator
+    with pytest.warns(StepTrainingWarning, match="max_iter=10"):
+        points = run(net(callbacks=[SeenLength()]), data, max_iter=10)
+    fitted = points[-1].estimator
     assert dict(fitted.callbacks_)["SeenLength"].seen_ == {12}
     assert fitted.max_epochs == 10
 
