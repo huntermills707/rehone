@@ -258,7 +258,8 @@ result = search.challenger(X_test, y_test, incumbent=None)
 
 - **Decided:** multi-stage pipelines are supported. By convention the last
   stage is the one trained step by step.
-- Earlier stages are fitted once per trial, on training rows only.
+- Earlier stages are fitted on training rows only: once per trial in `HoldoutSearch`, once
+  per fold in `CVSearch`.
 - **Proposed:** no pruning of a middle stage. Wrap that stage and everything
   after it as one custom final stage.
 
