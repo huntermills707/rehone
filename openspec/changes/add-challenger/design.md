@@ -50,8 +50,10 @@ So with `min_gain=0`, `is_better` alone says little. The docs show this table.
 
 At its end, `fit` sets two private attributes next to the results:
 
-- `_task`, the `Task` of the search. It refers to the caller's `X` and `y` without a copy.
-- `_earlier`, the best config of the first parent as recorded, with its run ID, or None. `fit` has
+- `_task`, the `Task` of the search. It refers to the caller's `X` and `y`, or to
+  what `fit` made of a sparse format that can't be indexed.
+- `_earlier`, the best config of the first parent as recorded, with its run ID and type of model,
+  or None. `read_parents` reads that type already, and `Parent` gets a field for it. `fit` has
   read the parents anyway, so nothing is read again, and a parent deleted since doesn't matter.
 
 `__getstate__` leaves out `_task`. `clone` copies parameters only, so it needs nothing. The
@@ -73,28 +75,32 @@ A function in `_seeds.py`, without MLflow or Ray, turns the recorded config into
 `set_params`:
 
 - A number, text, boolean or None is used as recorded, whatever the space says.
-- For a list or dict, the choice in the space with the same `json_form` is used, or else the
+- For a list or dict, the choice in the space with the same JSON form is used, or else the
   estimator's own value if that has it. If neither does, it is an error, since JSON may have
   changed the value.
 - `clone(estimator).set_params(**config)` finds names that the estimator doesn't accept. sklearn's
-  error names them, and ours adds the advice to pass a model.
+  error names them, and ours adds the advice to pass a model. LightGBM and XGBoost accept every
+  name, so a parent with another `rehone.model_type` than the estimator's is an error first.
 
 This differs from choosing configs to reuse on purpose. A seed must lie in the space, and drops
-parameters that are no longer searched. The incumbent stands for what ran before, so it keeps
-them.
+parameters that are no longer searched. The incumbent stands for the model that session gave, so it
+keeps them.
 
 Whether it is the same config as the best one is decided on the values of all names that either
-has, filled up with the estimator's own. They are compared in their JSON form, but with `1` and
-`1.0` as different values: at worst that trains once too often. Every value of such a config is in
+has, filled up with the estimator's own. The JSON form, here and for lists and dicts, is not
+`json_form`: it keeps `1` and `1.0` apart. At worst that trains once too often. Every value of such a config is in
 the space or on the estimator, so it can always be restored first.
 
 ### D3. Order of the steps
 
 1. Check `min_gain`, that the search is fitted, and, with sklearn's `indexable`, the numbers of
    rows. That also turns sparse formats that can't be indexed into one that can, as in `fit`.
-2. Get the incumbent's config, if one is needed. Errors about parents, a restored search and
-   values that can't be restored come from here.
-3. Read the session's run, which shows that MLflow answers, and that the run isn't deleted.
+2. Get the incumbent's config, if one is needed, and compare it with the best one. Errors about
+   parents and values that can't be restored come from here, and, if the configs differ, the one
+   about a restored search.
+3. Read the session's run, which shows that MLflow answers, and that the run isn't deleted. The
+   server comes from `mlflow_config` or the environment again, which can be another one in a
+   restored search. The error therefore names it, as the one for a missing parent does.
 4. Score `best_estimator_`. Bad test data fails here, before anything is trained.
 5. Unless a model was passed or the config is the same: connect to Ray, check that a machine still
    has the resources, and train the incumbent with `held` and `refit`.
@@ -134,6 +140,10 @@ A frozen dataclass in `search.py`, `Comparison`, with the fields named in the sp
 
 ## Risks / Trade-offs
 
+- **The first parent's best config may never have been in use.** A config that lost its comparison
+  in February is still February's best, and in March it is the incumbent if that session comes first,
+  as in `find_sessions` → The docs and the docstring say to list the session whose config is in use
+  first, and how to get its run ID from the result.
 - **`is_better` can be mistaken for proof** → The docs and the docstring show how often equal
   configs "win", and name `min_gain`.
 - **Test rows that a model has seen favour it.** This holds for rows passed to `fit`, and for a
@@ -144,4 +154,6 @@ A frozen dataclass in `search.py`, `Comparison`, with the fields named in the sp
   as small as before.
 - **The estimator may have changed since the earlier session,** and `max_iter` or the class of the
   search too. Then the incumbent isn't quite last month's model → Documented: pass that model itself.
+- **Without `scoring`, two kinds of model may measure different things:** a classifier's accuracy and
+  a regressor's R² → One sentence in the docs: set `scoring` to compare with another kind of model.
 - **An unseeded model** adds noise to both fits → Same table in the docs.

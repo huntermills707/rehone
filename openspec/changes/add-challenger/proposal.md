@@ -29,10 +29,12 @@ It gives information and decides nothing: no promotion, no registry, no deployme
 | What counts as better? | **A gain above `min_gain`, by default 0** (user), in the scorer's units. The result also reports **the gain itself** (user), as rehone produces challengers and is no promotion process |
 | Which earlier config? | **The best one of the parent listed first** (user). If that parent has no completed trial, the next one, as when choosing configs to reuse |
 | Is it recorded? | **Yes, in the search's own MLflow run** (user). A second comparison replaces the first |
+| Is that what is in use now? | Only if the first parent is the session whose config was deployed. Its best config is what that session proposed, and may have lost its own comparison. The docs say to list that session first: `search.run_id_` if the last comparison was won, else its `parent_run_id` |
+| The first parent searched another type of model | An error, which says to pass a model. LightGBM and XGBoost accept any parameter name, so its config would otherwise be trained without complaint |
 | Must the earlier config lie in the current space? | No. The space says what to try next, not what ran last month. Its values are set on the current estimator |
 | Equal scores in a session | The trial that ended first is the best, in `best_params_` too. Until now `fit` took the one that started first, but sessions are recorded in the order trials ended, so a parent's best could not be told from its record |
 | The best config is that same earlier config | Nothing is trained: the result is a gain of 0, and not better |
-| Does the result hold the incumbent model? | Yes, as `incumbent`. It is last month's config trained on today's data, which is what to deploy if the challenger is no better. It can also be passed back as `incumbent=`, to compare on other test rows without training again |
+| Does the result hold the incumbent model? | Yes, as `incumbent`. It is the earlier config trained on today's data, which is what to deploy if the challenger is no better. It can also be passed back as `incumbent=`, to compare on other test rows without training again |
 | A fresh search without `incumbent` | An error: it has no parents |
 
 ### Out of scope
@@ -53,6 +55,7 @@ It gives information and decides nothing: no promotion, no registry, no deployme
 ### Modified Capabilities
 
 - `session-recording`: a session also holds its latest comparison.
+- `holdout-search`, `cv-search`: which config is the best among equal scores.
 
 ## Impact
 

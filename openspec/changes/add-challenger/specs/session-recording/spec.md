@@ -19,7 +19,3 @@ session SHALL stay finished, and nothing SHALL be written to a model registry.
 #### Scenario: Compared twice
 - **WHEN** `challenger` is called again with other test data
 - **THEN** the session's run shows the values of the second comparison only
-
-#### Scenario: Reused later
-- **WHEN** a session with a recorded comparison is used as a parent
-- **THEN** it works like any other session

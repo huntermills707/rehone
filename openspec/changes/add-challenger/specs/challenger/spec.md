@@ -12,7 +12,7 @@ A fitted search, holdout or cross-validated, SHALL offer
 `challenger(X_test, y_test, incumbent=None, min_gain=0.0)`. It SHALL score `best_estimator_`
 and the incumbent on all rows of the test data, with the scorer of the search, and SHALL change
 neither model, nor the test data, nor the results of the search. Without `scoring`, each model's
-own `score` is used.
+own `score` is used, so the gain only means something if both measure the same.
 
 #### Scenario: Production model
 - **WHEN** `incumbent` is a fitted model
@@ -46,16 +46,11 @@ name the session that the incumbent's config came from, and be None for a model 
 - **WHEN** the scorer is a negated error, the scores are -41.8 and -42.0, and `min_gain=0.5`
 - **THEN** the gain is 0.2, and `is_better` is false
 
-#### Scenario: Equal
-- **WHEN** both models score the same
-- **THEN** `is_better` is false
-
 ### Requirement: Incumbent from an earlier session
 Without `incumbent`, the incumbent SHALL be the best completed config of the parent listed
 first, trained again on all rows passed to `fit`, in the same way and with the same resources as
 `best_estimator_`. If that parent has no completed trial, the next one with any SHALL be used.
-Among trials with equal scores, a search SHALL take the one that ended first as its best, so that
-the incumbent is the config that the parent's `best_params_` gave.
+It is the config that the parent's `best_params_` gave.
 
 #### Scenario: Greedy search
 - **WHEN** a greedy search has two parents, and `challenger` is called with test data only
@@ -86,15 +81,15 @@ the incumbent is the config that the parent's `best_params_` gave.
 - **THEN** the incumbent is trained with one plain `fit` on all rows
 
 #### Scenario: Ray was shut down
-- **WHEN** Ray has been shut down since `fit`
-- **THEN** the search connects again, as `fit` does
+- **WHEN** Ray has been shut down since a `fit` that used the default address
+- **THEN** a local Ray is started again, as `fit` would
 
 ### Requirement: Configs that can't be restored
 A tuple becomes a list in the trials file, and the keys of a dict become texts. Such a value
 SHALL be taken from the current search space, or from the estimator, where one of them has it.
 If neither does, the call SHALL raise an error that names the parameter and says to pass a model
 as `incumbent`, rather than compare with another model. The same applies to a parameter that the
-estimator doesn't accept.
+estimator doesn't accept, and to a parent that searched another type of model.
 
 #### Scenario: Tuple in the space
 - **WHEN** the incumbent's config has `hidden_layer_sizes=(100, 50)`, and the space still has that choice
@@ -108,12 +103,16 @@ estimator doesn't accept.
 - **WHEN** neither the space nor the estimator has that value
 - **THEN** an error names `hidden_layer_sizes`, and nothing is trained
 
+#### Scenario: Another type of model
+- **WHEN** the parent searched an XGBoost model, and the estimator is a LightGBM model, which accepts any parameter name
+- **THEN** an error names both types, and nothing is trained
+
 #### Scenario: Parameter the estimator doesn't list
 - **WHEN** the parent searched LightGBM's `max_bin`, which `get_params` lists only once it is set
 - **THEN** the incumbent is trained with its earlier value
 
 ### Requirement: Keeping the training data
-A fitted search SHALL keep the data passed to `fit` for as long as it exists, without copying it.
+A fitted search SHALL keep the data passed to `fit` for as long as it exists, without a copy of its own.
 A pickle or clone of the search SHALL NOT contain it, apart from what `best_estimator_` itself
 stores, as nearest neighbours do.
 
@@ -126,7 +125,7 @@ stores, as nearest neighbours do.
 - **THEN** the comparison works, and is recorded
 
 #### Scenario: Restored search without a model
-- **WHEN** a restored search is asked to train the incumbent
+- **WHEN** a restored search is asked for a comparison that needs the incumbent trained, because its config is not the search's best one
 - **THEN** an error says that the training data isn't stored with the search, and to pass a model as `incumbent`
 
 ### Requirement: Mistakes found before training
@@ -154,4 +153,4 @@ What can be checked without training SHALL raise an error before the incumbent i
 
 #### Scenario: Session that can't be reached
 - **WHEN** the search's MLflow run was deleted, or its server doesn't answer
-- **THEN** an error is raised before any training
+- **THEN** an error names the run and the server, without credentials, before any training
