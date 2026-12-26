@@ -222,7 +222,7 @@ def test_stage_that_edits_its_input(ray_cluster):
 
 
 class EditsRows(BaseEstimator):
-    """Scores what the first row holds, after changing it."""
+    """Scores what the first row and target hold, after changing them."""
 
     def __init__(self, first=0.0):
         self.first = first
@@ -233,20 +233,21 @@ class EditsRows(BaseEstimator):
 
     def score(self, X, y=None):
         X[0][0] += 1
-        return self.first + X[0][0]
+        y[0] += 1
+        return self.first + X[0][0] + y[0]
 
 
 @pytest.mark.parametrize("kind", ["list", "array of objects"])
 def test_rows_that_are_edited(ray_cluster, kind):
     search = fit(model=EditsRows(), space={"first": Float(0, 0)},
-                 X=[[0.0]] * 10, y=None)
-    X_test = [[0.0], [0.0]]
+                 X=[[0.0]] * 10, y=[0.0] * 10)
+    X_test, y_test = [[0.0], [0.0]], [0.0, 0.0]
     if kind != "list":
         X_test = np.empty(2, dtype=object)
         X_test[:] = [[0.0], [0.0]]
-    result = search.challenger(X_test, None, EditsRows().fit(X))
-    assert (result.score, result.incumbent_score) == (1, 1)
-    assert list(X_test) == [[0.0], [0.0]]
+    result = search.challenger(X_test, y_test, EditsRows().fit(X))
+    assert (result.score, result.incumbent_score) == (2, 2)
+    assert list(X_test) == [[0.0], [0.0]] and y_test == [0.0, 0.0]
 
 
 def test_no_target(ray_cluster):
