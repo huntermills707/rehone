@@ -25,9 +25,9 @@ configs SHALL be trained and scored on the current data like any other trial.
 - **THEN** 3 trials run, without an error
 
 ### Requirement: Pruning by mode
-Unless the user sets it, pruning SHALL be on for `fresh` and `warm`, and off for `greedy`.
+In a search that can prune, unless the user sets it, pruning SHALL be on for `fresh` and `warm`, and off for `greedy`.
 A value set by the user SHALL apply in every mode. With pruning on, reused configs SHALL be
-pruned like any others. The session SHALL record whether pruning was on.
+pruned like any others. The session of a search that can prune SHALL record whether pruning was on.
 
 #### Scenario: Greedy by default
 - **WHEN** a greedy search reuses 5 configs, and `enable_pruning` is not set
@@ -40,6 +40,10 @@ pruned like any others. The session SHALL record whether pruning was on.
 #### Scenario: Warm by default
 - **WHEN** a warm search doesn't set `enable_pruning`, and a reused config scores poorly at a pruning step
 - **THEN** it is pruned like any other trial
+
+#### Scenario: Cross-validated search
+- **WHEN** a cross-validated search runs in any mode
+- **THEN** no trial is pruned, and its session records nothing about pruning
 
 ### Requirement: Parents are explicit
 `parents` SHALL hold the run IDs of earlier sessions on the MLflow server the search
@@ -235,3 +239,15 @@ Ray. MLflow itself may set up a new local store, with its `Default` experiment.
 #### Scenario: Many sessions
 - **WHEN** there are more sessions than MLflow returns at once
 - **THEN** all are listed
+
+### Requirement: Parents of either class
+Sessions of a holdout search and of a cross-validated search SHALL be usable as parents of
+both, also together, without a warning about it. `find_sessions` SHALL list both.
+
+#### Scenario: Thorough first, quick later
+- **WHEN** a greedy holdout search names a cross-validated session as its parent
+- **THEN** it trains the best configs of that session, by their mean score
+
+#### Scenario: Both kinds together
+- **WHEN** a cross-validated search names one parent of each class
+- **THEN** the best config of the first one listed goes first, then the best of the other
