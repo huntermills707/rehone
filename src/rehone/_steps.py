@@ -9,7 +9,10 @@ from typing import Any, ClassVar
 
 import numpy as np
 from sklearn.base import BaseEstimator, clone, is_classifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
+
+from rehone._skorch import Epochs, is_net, trains_by_epoch
 
 
 class StepTrainingWarning(UserWarning):
@@ -99,11 +102,18 @@ class PartialFit:
         if previous is None:
             previous = clone(model)
             if is_classifier(model):
-                first = {"classes": np.unique(y)}
+                # `detect` lets only `MLPClassifier` have several columns. It
+                # takes their numbers
+                first = {"classes": np.arange(np.shape(y)[1])
+                         if _n_columns(y) > 1 else np.unique(y)}
         for _ in range(step - done):
             previous.partial_fit(X, y, **first)
             first = {}
         return previous
+
+
+def _n_columns(y):
+    return np.shape(y)[1] if np.ndim(y) == 2 else 1
 
 
 class _Recorder(BaseEstimator):
@@ -126,13 +136,16 @@ def detect(model, y):
     if not hasattr(model, "fit"):  # a pipeline ending in "passthrough"
         return None
     params = model.get_params()
-    # With `max_epochs`, as in skorch, one call trains many epochs. sklearn's
-    # `partial_fit` refuses "balanced", and its classifiers disagree on how to
-    # name the classes of several outputs.
-    if (hasattr(model, "partial_fit") and "max_epochs" not in params
+    if is_net(model):
+        return Epochs() if trains_by_epoch(model) else None
+    # With `max_epochs`, also of a net inside the model, one call trains many
+    # epochs. sklearn's `partial_fit` refuses "balanced", and its classifiers
+    # disagree on how to name the classes of several outputs.
+    if (hasattr(model, "partial_fit")
+            and not any(n.split("__")[-1] == "max_epochs" for n in params)
             and params.get("class_weight") != "balanced"
-            and not (is_classifier(model) and np.ndim(y) == 2
-                     and np.shape(y)[1] > 1)):
+            and (_n_columns(y) == 1 or not is_classifier(model)
+                 or isinstance(model, MLPClassifier))):
         return PartialFit()
     arguments = inspect.signature(model.fit).parameters
     # CatBoost has `init_model` too, but not `min_split_gain`
@@ -222,6 +235,8 @@ def _warn(message):
 
 def refuse_early_stopping(adapter, model, reason):
     """Raise if the model's own early stopping is on."""
+    if isinstance(adapter, Epochs):
+        adapter.refuse_early_stopping(model, reason)
     if not isinstance(adapter, (Resume, PartialFit)):
         return  # a user's own adapter knows its library
     params = model.get_params()
@@ -251,6 +266,8 @@ def _train_in_steps(estimator, model, adapter, stops, X, y):
     for step in stops:
         fitted = adapter.fit_to(model, fitted, done, step, X, y)
         done = step
+        if step == stops[-1] and hasattr(adapter, "finish"):
+            adapter.finish(fitted, X, y)
         result = fitted
         if pipeline is not None:
             result = copy.copy(pipeline)

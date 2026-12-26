@@ -21,6 +21,7 @@ from sklearn.utils import indexable
 from sklearn.utils.validation import _num_samples, check_is_fitted
 
 from rehone import _locations, _seeds
+from rehone._skorch import held_back_warning, is_net
 from rehone._steps import (
     Resume, StepTrainingWarning, detect, last_stage, refuse_early_stopping,
     train_steps,
@@ -96,7 +97,9 @@ class _Search(BaseEstimator):
         scorer = check_scoring(self.estimator, self.scoring)
         options, pruning = self._training()
         given = set()
-        self._warn(self._check_model(space, X, y, options), given)
+        config = {name: d.choices[0] if hasattr(d, "choices") else d.low
+                  for name, d in space.items()}
+        self._warn(self._check_model(config, X, y, options), given)
 
         ray_config = self.ray_config or _locations.RayConfig()
         mlflow_config = self.mlflow_config or _locations.MLflowConfig()
@@ -319,19 +322,20 @@ class _Search(BaseEstimator):
             warnings.warn(message, stacklevel=3)
         return seeds, _seeds.first_best(parents)
 
-    def _check_model(self, space, X, y, options):
+    def _check_model(self, config, X, y, options):
         """Try one config without training. Returns its warnings' texts."""
-        config = {name: d.choices[0] if hasattr(d, "choices") else d.low
-                  for name, d in space.items()}
         model = clone(self.estimator).set_params(**config)
+        net = last_stage(model)
+        held_back = held_back_warning(net) if is_net(net) else None
+        messages = [held_back] if held_back else []
         if options is None:
-            _check_plain_fit(last_stage(model), y)
-            return []
+            _check_plain_fit(net, y)
+            return messages
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             train_steps(model, X, y, **options)
-        return [str(w.message) for w in caught
-                if issubclass(w.category, StepTrainingWarning)]
+        return messages + [str(w.message) for w in caught
+                           if issubclass(w.category, StepTrainingWarning)]
 
     def _warn(self, messages, given):
         """Give each warning once, for the line that called `fit`.
@@ -425,7 +429,8 @@ class HoldoutSearch(_Search):
     resources_per_trial : dict, optional
         What each trial reserves, such as ``{"cpu": 4, "gpu": 1}``. None
         reserves 1 CPU. Where the model's ``n_jobs`` is unset, it uses the
-        reserved CPUs.
+        reserved CPUs. A reserved GPU is used only by a model that is set to,
+        such as with ``device="cuda"``.
     max_concurrent_trials : int
         How many trials may run at once.
     mlflow_config : MLflowConfig, optional
@@ -590,7 +595,8 @@ class CVSearch(_Search):
     resources_per_trial : dict, optional
         What each trial reserves, such as ``{"cpu": 4, "gpu": 1}``. None
         reserves 1 CPU. Where the model's ``n_jobs`` is unset, it uses the
-        reserved CPUs.
+        reserved CPUs. A reserved GPU is used only by a model that is set to,
+        such as with ``device="cuda"``.
     max_concurrent_trials : int
         How many trials may run at once.
     mlflow_config : MLflowConfig, optional

@@ -22,10 +22,24 @@ integrations = [
     "lightgbm",
     "xgboost",
 ]
+# Apart from the others, as torch takes about 1 GB. skorch 1.4.0 can't load the
+# nets it saves with torch 2.16.
+nets = [
+    "skorch",
+    "torch<2.16",
+]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

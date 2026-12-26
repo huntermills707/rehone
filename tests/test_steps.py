@@ -7,6 +7,8 @@ from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import NotFittedError
 from sklearn.linear_model import SGDClassifier
+from sklearn.metrics import get_scorer
+from sklearn.multiclass import OneVsRestClassifier
 from sklearn.multioutput import MultiOutputClassifier
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neural_network import MLPClassifier
@@ -206,20 +208,38 @@ def test_balanced_class_weight_gets_a_plain_fit(three_classes):
                        clone(model).fit(*three_classes).coef_)
 
 
+def several_columns(three_classes):
+    X, y = three_classes
+    return X, np.column_stack([y == 0, y == 1, y == 2]).astype(int)
+
+
 @pytest.mark.parametrize("model", [
     MultiOutputClassifier(SGDClassifier(random_state=0)),
-    MLPClassifier((5,), max_iter=300, tol=0.1, random_state=0),
+    OneVsRestClassifier(SGDClassifier(random_state=0)),
 ])
 def test_classifier_with_several_outputs_gets_a_plain_fit(model,
                                                           three_classes):
-    X, y = three_classes
-    y = np.column_stack([y == 0, y == 1, y == 2]).astype(int)
+    X, y = several_columns(three_classes)
     with pytest.warns(StepTrainingWarning, match="can't train in steps"):
         point, = run(model, (X, y))
     assert point.step is None
     assert point.estimator.predict(X).shape == y.shape
     with pytest.raises(ValueError, match="no adapter to check"):
         rehone.check_steps(model, X, y)
+
+
+def test_mlp_with_several_outputs_trains_in_steps(three_classes):
+    X, y = several_columns(three_classes)
+    scores, points = [], []
+    for point in train_steps(MLPClassifier((20,), random_state=0), X, y,
+                             max_iter=60, checkpoints=(1, 10)):
+        assert point.estimator.predict(X).shape == y.shape
+        for scoring in ("f1_macro", "accuracy", "roc_auc"):
+            assert 0 <= get_scorer(scoring)(point.estimator, X, y) <= 1
+        scores.append(get_scorer("f1_macro")(point.estimator, X, y))
+        points.append(point.step)
+    assert points == [1, 10, 60]
+    assert scores[0] < scores[-1] and scores[-1] > 0.6
 
 
 # Early stopping

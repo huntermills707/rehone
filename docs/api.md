@@ -4,7 +4,7 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Everything here is built.
+adds them settles. Everything here is built, except [Neural nets](#neural-nets).
 
 | Name | For | Added by |
 |---|---|---|
@@ -14,8 +14,8 @@ adds them settles. Everything here is built.
 | `CVSearch` | Cross-validated search | `add-cv-search` |
 | `challenger`, a method of both searches | Comparing with an incumbent | `add-challenger` |
 
-All but the method are imported from `rehone`. The training loop, `train_steps`, is internal;
-reconsider after `add-epoch-training`.
+All but the method are imported from `rehone`. The training loop, `train_steps`, is internal,
+and stays so: nobody has asked for it.
 
 ## HoldoutSearch
 
@@ -68,7 +68,8 @@ HoldoutSearch(
 - **`n_trials` by mode:** `warm` counts the reused configs, so `n_trials=20,
   n_seeds=5` runs up to 5 old ones and fills up with new ones. `greedy` trains the reused configs only, at most
   `n_seeds`, and ignores `n_trials`.
-- **`max_iter`** does not apply to a model that gets a plain `fit`. With pruning
+- **`max_iter`** counts trees, epochs or passes over the data. It
+  does not apply to a model that gets a plain `fit`. With pruning
   off, that includes models detected through `partial_fit`.
 
 ### Starting from earlier sessions
@@ -353,6 +354,9 @@ RayConfig(address=None, storage_path=None)
   one if it finds none.
 - **Use absolute paths** in an estimator's parameters: Ray runs each trial in a folder
   of its own.
+- **Files that a model writes** under a relative path don't end up in your folder. Each trial
+  has a folder of its own, and the final fit a temporary one, which is deleted with its files.
+  Give an absolute path for what you want to keep.
 - **`uv run` and Ray.** Under `uv run`, Ray copies the project folder to every worker,
   without files in `.gitignore`. If `prod.env` is ignored, the trials wait forever. rehone
   turns this off when it connects to Ray itself. If your script imports Ray first, put
@@ -419,6 +423,98 @@ class CatBoostSteps:
         chunk = clone(model).set_params(iterations=step - done)
         return chunk.fit(X, y, init_model=previous)
 ```
+
+## Neural nets
+
+**Not built yet.**
+
+[skorch](https://skorch.readthedocs.io) gives a PyTorch module the interface of sklearn. Both
+searches take its nets, also as the last stage of a pipeline. `HoldoutSearch` recognises them and
+trains them epoch by epoch, so that poor ones are stopped early.
+
+```python
+# my_nets.py
+import torch
+from torch import nn
+
+class Net(nn.Module):
+    def __init__(self, inputs, width=32):
+        super().__init__()
+        torch.manual_seed(0)          # the same start for every config
+        self.layers = nn.Sequential(nn.Linear(inputs, width), nn.ReLU(),
+                                    nn.Linear(width, 2), nn.Softmax(dim=-1))
+
+    def forward(self, X):
+        return self.layers(X)
+```
+
+**A neural net**
+
+```python
+from my_nets import Net                           # a file, not this script
+
+net = NeuralNetClassifier(Net, module__inputs=X.shape[1], max_epochs=30,
+                          train_split=None, verbose=0)
+space = {"lr": FloatDistribution(0.001, 0.5, log=True),
+         "module__width": IntDistribution(8, 64)}
+
+search = HoldoutSearch(net, space, grace_period=3)
+search.fit(X.astype(np.float32), y)               # y holds whole numbers (int64)
+```
+
+**Before the first search**
+
+- **Put the module in a file that can be imported,** such as `my_nets.py` next to your script. The
+  same goes for a criterion, callback or other class of your own that the net uses. skorch can't
+  send a net back from Ray's processes if its class is defined in the script or notebook that calls
+  `fit`. rehone tries that with one config before the first trial, so you get the error right away.
+  It doesn't try nets inside other models, such as `OneVsRestClassifier`: those fail after the
+  search. With an adapter in `steps` it doesn't try either.
+- **torch 2.16** can't load what skorch 1.4.0 saves. The same check finds this. Set
+  `torch_load_kwargs={"weights_only": False}` on the net, or use an older torch.
+- **Set `grace_period`.** Its default of 10 epochs is also skorch's default for `max_epochs`, so
+  such a net is never pruned. With `max_epochs=30` and `grace_period=3`, trials are compared after
+  3, 9 and 27 epochs.
+- **Say which rows to train on.** By default, skorch holds back 20% of the rows it gets for a
+  validation of its own. rehone scores trials on other rows, so nets usually don't need that.
+  `train_split=None` trains on all rows. Otherwise the net trains as configured, `best_estimator_`
+  too, and one warning says so. A split with validation data of your own, such as skorch's
+  `predefined_split`, gives no warning.
+- **Seed the net,** which has no `random_state`: call `torch.manual_seed` in the module's
+  `__init__`, as above. Otherwise the same config starts from other weights in every trial and in the
+  final fit, and `check_steps` reports a difference.
+
+**Length**
+
+- A net trains `max_epochs` epochs, or `max_iter` if that is lower, with pruning on or off.
+  `CVSearch` calls the net's own `fit`, which knows no `max_iter`.
+- **In chunks a net is the one that its own `fit` gives,** also with learning-rate schedules and
+  other callbacks. Two things differ. Scoring a net between chunks uses some of torch's random
+  numbers, so with shuffling or dropout the later draws are others. And a random `train_split`
+  chooses new rows for every chunk, so give it a seed:
+  `ValidSplit(0.2, random_state=0)`.
+- A callback that reads `max_epochs` sees the net's own value, also when `max_iter` is lower.
+- **A net with a `fit`, `partial_fit` or `fit_loop` of its own,** in a subclass, is trained by its
+  `fit`. It isn't pruned, `max_iter` has no effect on it, and a warning says so.
+
+**Callbacks**
+
+- **`EarlyStopping`** is an error in `HoldoutSearch`, where pruning and `max_iter` control the
+  length. Take it out, or turn it off by its name, such as `callbacks__es=None`. In `CVSearch` it
+  works, and needs a `train_split`. Any other callback that stops the net makes its trial fail in
+  `HoldoutSearch`.
+- **`Checkpoint`** needs `load_best=True` to have an effect on `best_estimator_`, as its files are
+  deleted after trials and the final fit. Leave out `dirname`, or make it a relative one: with an
+  absolute one, trials overwrite and load each other's weights.
+
+**GPUs.** rehone doesn't place a net. Set `device="cuda"` on it, and reserve a GPU for each trial
+with `resources_per_trial={"gpu": 1}`. Without the reservation, all trials share the first GPU.
+`best_estimator_` works on a computer without one too.
+
+**Parents.** rehone tells types of models apart by the class of the net, not of its module. Another
+module with the same parameter names therefore counts as the same model, without a warning, and
+`challenger` trains its config. Name parents of the same network only, or give each network a
+subclass of the net.
 
 ## Examples
 
