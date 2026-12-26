@@ -18,7 +18,7 @@ Checked with a prototype:
 | `trials.json` returns `(5, 3)` as `[5, 3]`, but keeps `1` and `1.0` apart | Restore lists and dicts only. Use the rest as recorded (D2) |
 | `_within` turns `1` into `1.0` for a float range, and `json_form` calls them equal. A random forest scored 0.783 with `max_features=1` and 0.833 with `1.0` | Neither is used for the incumbent (D2) |
 | `LGBMClassifier().get_params()` doesn't list `max_bin`, but `set_params` accepts and keeps it | Let `set_params` decide which names are right (D2) |
-| In two of three searches with tied scores and trials at once, the first best trial in `trials.json` was not `best_params_` | `fit` picks the best in the recorded order (D1) |
+| In two of three searches with tied scores and trials at once, the first best trial in `trials.json` was not `best_params_` | Use the `best_params` that the parent's run records (D1) |
 | MLflow still returns a deleted run, and refuses to write to it. It stores metrics and tags one after the other | Check the run's state first (D3) |
 
 How much a gain means, for one random forest config trained with 16 different seeds on 600 rows and
@@ -53,15 +53,19 @@ At its end, `fit` sets two private attributes next to the results:
 - `_task`, the `Task` of the search. It refers to the caller's `X` and `y`, or to
   what `fit` made of a sparse format that can't be indexed.
 - `_earlier`, the best config of the first parent as recorded, with its run ID and type of model,
-  or None. `read_parents` reads that type already, and `Parent` gets a field for it. `fit` has
-  read the parents anyway, so nothing is read again, and a parent deleted since doesn't matter.
+  or None. `fit` has read the parents anyway, so nothing is read again, and a parent deleted since
+  doesn't matter.
 
-`__getstate__` leaves out `_task`. `clone` copies parameters only, so it needs nothing. The
-scorer isn't kept: `check_scoring` makes it again from the parameters, also in a restored search.
+`__getstate__` returns a copy of the state without `_task`. A copy, since the state is the object's
+own `__dict__`: removing it there would take the data from the search in use. `clone` copies
+parameters only, so it needs nothing. The scorer isn't kept: `check_scoring` makes it again from
+the parameters, also in a restored search.
 
-`fit` picks its best trial from `session.trials`, which has the order of `trials.json`, instead of
-the order in which trials started. Both the incumbent and reused configs then agree with
-`best_params_` on ties.
+A parent's best config is the `best_params` recorded in its run, which `read_parents` fetches
+already for its tags. So `Parent` gets two fields, for that config and the type of model, and both
+default to None. `trials.json` alone can't tell the best of equal scores, as it has the order in
+which trials ended. It is used if a run has no readable `best_params`: an interrupted session, or
+a config so long that MLflow cut it off. Then the highest score counts, and the first of equal ones.
 
 *Alternative:* read the parents again in `challenger`. That needs MLflow for something already
 known, and gives another answer if `parents` was changed.
@@ -87,8 +91,9 @@ parameters that are no longer searched. The incumbent stands for the model that 
 keeps them.
 
 Whether it is the same config as the best one is decided on the values of all names that either
-has, filled up with the estimator's own. The JSON form, here and for lists and dicts, is not
-`json_form`: it keeps `1` and `1.0` apart. At worst that trains once too often. Every value of such a config is in
+has, filled up with the estimator's own. The JSON form, here and for lists and dicts, is
+that of `json_form` without turning `1.0` into `1`. It keeps the round trip, without which a dict
+with keys above 9 is sorted in another way. At worst that trains once too often. Every value of such a config is in
 the space or on the estimator, so it can always be restored first.
 
 ### D3. Order of the steps
@@ -100,7 +105,8 @@ the space or on the estimator, so it can always be restored first.
    about a restored search.
 3. Read the session's run, which shows that MLflow answers, and that the run isn't deleted. The
    server comes from `mlflow_config` or the environment again, which can be another one in a
-   restored search. The error therefore names it, as the one for a missing parent does.
+   restored search. The error for a missing or deleted run therefore names it, as the one for a missing
+   parent does. Other errors of MLflow are passed on, as in `read_parents`.
 4. Score `best_estimator_`. Bad test data fails here, before anything is trained.
 5. Unless a model was passed or the config is the same: connect to Ray, check that a machine still
    has the resources, and train the incumbent with `held` and `refit`.

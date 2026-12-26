@@ -50,7 +50,8 @@ name the session that the incumbent's config came from, and be None for a model 
 Without `incumbent`, the incumbent SHALL be the best completed config of the parent listed
 first, trained again on all rows passed to `fit`, in the same way and with the same resources as
 `best_estimator_`. If that parent has no completed trial, the next one with any SHALL be used.
-It is the config that the parent's `best_params_` gave.
+It is the config that the parent's `best_params_` gave. For a parent that was interrupted before it
+had one, it is the completed config with the highest score.
 
 #### Scenario: Greedy search
 - **WHEN** a greedy search has two parents, and `challenger` is called with test data only
@@ -59,6 +60,10 @@ It is the config that the parent's `best_params_` gave.
 #### Scenario: Tied scores
 - **WHEN** several trials of the parent had the same highest score, and ran at the same time
 - **THEN** the incumbent's config is the parent's `best_params_`
+
+#### Scenario: Interrupted parent
+- **WHEN** the first parent was interrupted after some trials had completed
+- **THEN** the incumbent's config is the best of those
 
 #### Scenario: Whole number and fraction
 - **WHEN** the parent's best config has `max_features=1`, which means one feature, and the space is now a range of fractions up to 1.0
@@ -118,7 +123,7 @@ stores, as nearest neighbours do.
 
 #### Scenario: Pickled search
 - **WHEN** a search over a linear model, fitted on 100 MB of data, is pickled
-- **THEN** the pickle doesn't contain that data
+- **THEN** the pickle doesn't contain that data, and the search itself still has it
 
 #### Scenario: Restored search with a model
 - **WHEN** a search is restored from a pickle, and `challenger` gets a fitted model as `incumbent`
@@ -151,6 +156,6 @@ What can be checked without training SHALL raise an error before the incumbent i
 - **WHEN** the scorer gives NaN for either model
 - **THEN** an error says for which one, and nothing is recorded
 
-#### Scenario: Session that can't be reached
-- **WHEN** the search's MLflow run was deleted, or its server doesn't answer
+#### Scenario: Session that no longer exists
+- **WHEN** the search's MLflow run was deleted, or isn't on the server
 - **THEN** an error names the run and the server, without credentials, before any training
