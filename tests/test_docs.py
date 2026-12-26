@@ -121,7 +121,6 @@ def test_readme_neural_net(my_nets):
                      (ROOT / "README.md").read_text(), re.S)[1]
     file = Path("code/my_nets.py")
     file.write_text(file.read_text().replace("self, inputs,", "self, inputs=6,"))
-    my_nets["X"] = my_nets["X"].astype(np.float32)
     exec(quick(code), my_nets)
     assert len(my_nets["search"].best_estimator_.history) == 30
 

@@ -145,7 +145,7 @@ from skorch import NeuralNetClassifier
 net = NeuralNetClassifier(Net, max_epochs=30, train_split=None)
 search = HoldoutSearch(net, {"lr": FloatDistribution(0.001, 0.5, log=True)},
                        grace_period=3)
-search.fit(X, y)
+search.fit(X.astype("float32"), y)
 ```
 
 - **Put the module in a file,** not in the script or notebook that calls `fit`, or the net can't come

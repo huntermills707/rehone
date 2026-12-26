@@ -63,7 +63,7 @@ On a machine with two GPUs, with a Ray cluster of its own and a calling process 
   `fit_loop` for the missing epochs with the net's own `max_epochs`, and then sets that to the number
   trained so far, so that a clone of the result trains as long, as for the other libraries.
 - The last call must notify `on_train_end`, but an adapter isn't told which one is the last.
-  `_train_in_steps` calls `adapter.finish(fitted, X, y)` after the last chunk, if the adapter has such
+  `_train_in_steps` calls `adapter.finish(model, fitted, X, y)` after the last chunk, if the adapter has such
   a method. Only `Epochs` does, and it isn't documented for users' own adapters.
 
 With pruning off, a net trains through the adapter too, in one chunk, so `max_iter` caps it either

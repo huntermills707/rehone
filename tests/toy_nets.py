@@ -32,6 +32,18 @@ class Decay(Callback):
         net.optimizer_.param_groups[0]["lr"] = net.lr * left
 
 
+class SeenLength(Callback):
+    """Notes the net's `max_epochs` whenever it is told something."""
+
+    def on_train_begin(self, net, **kwargs):
+        self.seen_ = {net.max_epochs}
+
+    def on_epoch_end(self, net, **kwargs):
+        self.seen_.add(net.max_epochs)
+
+    on_train_end = on_epoch_end
+
+
 class StopAfter(Callback):
     """Stops a net as skorch's `EarlyStopping` does."""
 

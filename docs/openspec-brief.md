@@ -218,7 +218,7 @@ The specs hold the behaviour. What a later change needs to know:
 - **`Epochs`** in `_skorch.py` trains nets through skorch's public `fit_loop` and `notify`, not
   `partial_fit`. The core imports neither skorch nor torch: a net is told by its `fit_loop` method
   and `max_epochs`.
-- **`adapter.finish(fitted, X, y)`** is called once, at full length, if the adapter has it. It is for
+- **`adapter.finish(model, fitted, X, y)`** is called once, at full length, if the adapter has it. It is for
   `Epochs` only, and not documented for users.
 - **`_trials._run_task`** runs one task with a trial's resources, in a temporary folder, and brings
   back what it pickled. The final fit and the check that a net can be sent back both use it.
@@ -238,11 +238,11 @@ skipped:
 
 ### Known traps
 
-- skorch pickles a net's classes by name, also with `cloudpickle`, so a module defined in a script
+- skorch pickles a net's module, criterion and optimizer by name, also with `cloudpickle`, so one from a script
   can't come back from a Ray process. Test modules are in `tests/toy_nets.py` for that reason.
 - skorch 1.4.0 can't load what it saves with torch 2.16.
 - During a search, Ray replaces Python's `print`, and callbacks of skorch that hold the original can't
-  be pickled after that. rehone turns this off with `RAY_TQDM_PATCH_PRINT=0`.
+  be pickled after that. Importing rehone turns this off with `RAY_TQDM_PATCH_PRINT=0`.
 - A callback may load an earlier epoch when training ends, with its shorter history. So the length of a
   net's history isn't always the epochs it trained.
 - A Ray cluster that has ended leaves its address in `ray_current_cluster`, and `ray.init()` then waits

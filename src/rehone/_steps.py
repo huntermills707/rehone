@@ -267,7 +267,7 @@ def _train_in_steps(estimator, model, adapter, stops, X, y):
         fitted = adapter.fit_to(model, fitted, done, step, X, y)
         done = step
         if step == stops[-1] and hasattr(adapter, "finish"):
-            adapter.finish(fitted, X, y)
+            adapter.finish(model, fitted, X, y)
         result = fitted
         if pipeline is not None:
             result = copy.copy(pipeline)

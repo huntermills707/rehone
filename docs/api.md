@@ -354,9 +354,10 @@ RayConfig(address=None, storage_path=None)
   one if it finds none.
 - **Use absolute paths** in an estimator's parameters: Ray runs each trial in a folder
   of its own.
-- **Files that a model writes** under a relative path don't end up in your folder. Each trial
-  has a folder of its own, and the final fit a temporary one, which is deleted with its files.
-  Give an absolute path for what you want to keep.
+- **Files that a model writes** under a relative path don't end up in your folder. The final fit
+  has a temporary one, which is deleted with its files. Each trial has a folder of its own in Ray's
+  session folder, by default under `/tmp/ray` on the machine it ran on. Ray leaves it there, so
+  delete it if large files pile up. Give an absolute path for what you want to keep.
 - **`uv run` and Ray.** Under `uv run`, Ray copies the project folder to every worker,
   without files in `.gitignore`. If `prod.env` is ignored, the trials wait forever. rehone
   turns this off when it connects to Ray itself. If your script imports Ray first, put
@@ -463,9 +464,9 @@ search.fit(X.astype(np.float32), y)               # y holds whole numbers (int64
 **Before the first search**
 
 - **Put the module in a file that can be imported,** such as `my_nets.py` next to your script. The
-  same goes for a criterion, callback or other class of your own that the net uses. skorch can't
-  send a net back from Ray's processes if its class is defined in the script or notebook that calls
-  `fit`. rehone tries that with one config before the first trial, so you get the error right away.
+  same goes for a criterion or optimizer of your own, and for classes that the module uses. skorch
+  can't send a net back from Ray's processes if one of these is defined in the script or notebook that
+  calls `fit`. Callbacks can stay there. rehone tries that with one config before the first trial, so you get the error right away.
   It doesn't try nets inside other models, such as `OneVsRestClassifier`: those fail after the
   search. With an adapter in `steps` it doesn't try either.
 - **torch 2.16** can't load what skorch 1.4.0 saves. The same check finds this. Set
@@ -499,10 +500,10 @@ search.fit(X.astype(np.float32), y)               # y holds whole numbers (int64
 
 - **`EarlyStopping`** is an error in `HoldoutSearch`, where pruning and `max_iter` control the
   length. Take it out, or turn it off by its name, such as `callbacks__es=None`. In `CVSearch` it
-  works, and needs a `train_split`. Any other callback that stops the net makes its trial fail in
+  works, and by default needs a `train_split`. Any other callback that stops the net makes its trial fail in
   `HoldoutSearch`.
-- **`Checkpoint`** needs `load_best=True` to have an effect on `best_estimator_`, as its files are
-  deleted after trials and the final fit. Leave out `dirname`, or make it a relative one: with an
+- **`Checkpoint`** needs `load_best=True` to have an effect on `best_estimator_`, as the
+  files of the final fit are deleted. Leave out `dirname`, or make it a relative one: with an
   absolute one, trials overwrite and load each other's weights.
 
 **GPUs.** rehone doesn't place a net. Set `device="cuda"` on it, and reserve a GPU for each trial

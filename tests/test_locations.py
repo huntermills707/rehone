@@ -203,3 +203,19 @@ def test_own_cluster(store, no_ray, other_cluster, monkeypatch):
     monkeypatch.setenv("RAY_ADDRESS", first.value)
     assert connect(RayConfig()) == _locations.Location(
         first.value, ENVIRONMENT)
+
+
+def test_ray_keeps_its_hands_off_print(no_ray):
+    """Also if the user starts Ray, whose workers print, before a search."""
+    code = """
+import builtins, time
+import rehone, ray
+before = print
+ray.init("local", num_cpus=1, include_dashboard=False)
+ray.get(ray.remote(lambda: print("from a worker")).remote())
+time.sleep(1)
+from ray.experimental import tqdm_ray
+tqdm_ray.instance()  # what shows a worker's output
+assert builtins.print is before
+"""
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=60)

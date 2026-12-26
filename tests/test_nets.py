@@ -21,7 +21,7 @@ pytest.importorskip("skorch")
 from skorch import NeuralNetRegressor
 from skorch.callbacks import Checkpoint, EarlyStopping, LRScheduler
 from skorch.dataset import ValidSplit
-from toy_nets import Decay, Net, OwnFit, StopAfter, epochs, net
+from toy_nets import Decay, Net, OwnFit, SeenLength, StopAfter, epochs, net
 
 STOPS = (4, 8)
 
@@ -105,6 +105,13 @@ def test_longer_than_max_iter(pruning, data):
     fitted = points[-1].estimator
     assert epochs(fitted) == 10
     assert epochs(clone(fitted).fit(*data)) == 10
+
+
+@pytest.mark.filterwarnings("ignore::rehone.StepTrainingWarning")
+def test_callbacks_see_the_nets_own_length(data):
+    fitted = run(net(callbacks=[SeenLength()]), data, max_iter=10)[-1].estimator
+    assert dict(fitted.callbacks_)["SeenLength"].seen_ == {12}
+    assert fitted.max_epochs == 10
 
 
 def test_a_clone_trains_as_long(data):

@@ -57,9 +57,12 @@ class Epochs:
         # Otherwise a clone would train longer than this net has
         return net.set_params(max_epochs=step)
 
-    def finish(self, net, X, y):
+    def finish(self, model, net, X, y):
         """Called once, at full length. Some callbacks change the net here."""
+        trained = net.max_epochs
+        net.set_params(max_epochs=self.full_length(model))
         net.notify("on_train_end", X=X, y=y)
+        net.set_params(max_epochs=trained)
 
     def refuse_early_stopping(self, net, reason):
         callbacks = net.get_params().get("callbacks")
