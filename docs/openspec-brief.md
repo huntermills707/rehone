@@ -1,10 +1,10 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 to 3b are built. Paste this
+Input for planning rehone in a new session. Changes 1 to 4 are built. Paste this
 to begin the next one:
 
 > Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
-> questions for change 4 with me, then propose change 4 only. Don't write code.
+> questions for change 5 with me, then propose change 5 only. Don't write code.
 
 ## What we are building
 
@@ -155,7 +155,7 @@ The specs hold the behaviour. What a later change needs to know:
   trial of each reused config. A trial is matched by its config, not its position, since
   with several at once a new config can start before the reused ones.
 - **`json_form`** is the one way to compare values: tuples and dict keys change in
-  `trials.json`.
+  `trials.json`. It takes 1 and 1.0 as equal, unless `exact` is set (see change 4).
 - `n_trials` and `enable_pruning` are recorded as they applied, not as they were passed.
 
 ## Change 3b: `add-cv-search`
@@ -164,10 +164,10 @@ The specs hold the behaviour. What a later change needs to know:
 
 - **`_Search`** in `search.py` holds `fit` and everything that doesn't depend on how a config
   is scored. `HoldoutSearch` and `CVSearch` fill in the splits, how to train, and their own
-  columns of `cv_results_`. `challenger` belongs in `_Search`.
+  columns of `cv_results_`. `challenger` is in `_Search` too.
 - **`Task.options` is None for a plain `fit`.** Then a trial trains every split in
-  `Task.splits`, and the final fit calls the model's own `fit`. A challenger from a
-  cross-validated search must train that way too.
+  `Task.splits`, and the final fit calls the model's own `fit`. The incumbent of a
+  comparison is trained that way too.
 - **The same config can train another length** in the two classes: `max_iter` applies only to
   `HoldoutSearch`. Parents of the other class are allowed without a warning.
 - **`trials.json` is unchanged:** the mean as the score, and unknown steps. Fold scores are
@@ -185,11 +185,35 @@ The specs hold the behaviour. What a later change needs to know:
 - Results of sklearn's KMeans differ in the last digit from run to run, so tests can't
   compare them exactly.
 
+## Change 4: `add-challenger`
+
+The specs hold the behaviour. What a later change needs to know:
+
+- **The incumbent is trained by `_trials.refit`,** which also makes `best_estimator_`, with the
+  `Task` kept from `fit`. A new way to train must go through it, and then `challenger` needs
+  nothing.
+- **A fitted search keeps its `Task`, with the training data,** as `_task`. `__getstate__`
+  leaves it out of a pickle. Anything else that refers to the data must be left out too.
+- **`_earlier`** is the first parent with a completed trial, and its best config. That is the
+  `best_params` of its run, as `trials.json` can't tell the best of equal scores. The highest
+  score there is used only if the run has none, or MLflow cut it off.
+- **`_seeds.restore`** is not `_seeds.choose`: a reused config must lie in the space, and the
+  incumbent keeps its own values. Compare its values with `json_form(value, exact=True)`: a
+  random forest takes `max_features=1` as one feature and `1.0` as all of them.
+- **Metrics and tags, not params:** a finished run accepts new values of the first two, and
+  they replace earlier ones. MLflow never changes a param.
+
+### Known traps
+
+- LightGBM and XGBoost accept any parameter name, so the type of model is compared first.
+- `LGBMClassifier().get_params()` lists parameters such as `max_bin` only once they are set.
+- MLflow still returns a deleted run, and refuses to write to it. Check
+  `run.info.lifecycle_stage`.
+- `_trials` imports Ray. What a restored search does without Ray must not import it.
+
 ## Open questions
 
 Possible improvements are in [backlog.md](backlog.md). When a change touches the
 `partial_fit` adapter or detection, try the multi-output item there.
 
-For later changes:
-
-- Challenger: how large a gain counts as better on a small test set?
+None is left from changes 1 to 4.

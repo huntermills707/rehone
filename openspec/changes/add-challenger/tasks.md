@@ -14,7 +14,7 @@
 
 ## 3. Integration
 
-- [ ] 3.1 Add a comparison to the greedy search of the remote retraining test, against the separate Ray cluster, MLflow server and S3-style store. Make sure that the search's best config differs from its parent's, so that a model is trained, and verify that this happened on that cluster
-- [ ] 3.2 Run the full suite on 3.11 and 3.14 with the `integrations` group and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
-- [ ] 3.3 Count the new code without comments, docstrings and blank lines, and report it against the guess of 90
-- [ ] 3.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 4 built, its open question settled, and what a later change needs to know. Verify that nothing left contradicts the specs
+- [x] 3.1 Add a comparison to the greedy search of the remote retraining test, against the separate Ray cluster, MLflow server and S3-style store. Make sure that the search's best config differs from its parent's, so that a model is trained, and verify that this happened on that cluster
+- [x] 3.2 Run the full suite on 3.11 and 3.14 with the `integrations` group and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
+- [x] 3.3 Count the new code without comments, docstrings and blank lines, and report it against the guess of 90
+- [x] 3.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 4 built, its open question settled, and what a later change needs to know. Verify that nothing left contradicts the specs

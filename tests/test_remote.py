@@ -163,11 +163,14 @@ def test_s3(store, s3, other_cluster, mlflow_server, tmp_path):
 
 
 RETRAIN = """
+import json
 import sys
 kind, mode, library, month, server, artifacts, storage = sys.argv[1:]
 
 import numpy as np
+from mlflow.tracking import MlflowClient
 from optuna.distributions import FloatDistribution, IntDistribution
+from sklearn.metrics import get_scorer
 from rehone import (
     CVSearch, HoldoutSearch, MLflowConfig, RayConfig, _recording, find_sessions)
 
@@ -177,6 +180,22 @@ if library == "lightgbm":
 else:
     from xgboost import XGBClassifier
     model = XGBClassifier(n_estimators=40)
+
+def other_config(model, X, y):
+    # Lets the greedy search prefer another config than its parent's
+    return get_scorer("roc_auc")(model, X, y) - (
+        model.learning_rate == parents_best)
+
+
+def located(fetch, config):
+    # The final fit, which also says where it ran
+    import ray
+    from rehone._trials import _refit
+
+    model = ray.cloudpickle.loads(_refit(fetch, config))
+    model.cluster_ = ray.get_runtime_context().gcs_address
+    return ray.cloudpickle.dumps(model)
+
 
 read_trials = _recording.read_trials
 
@@ -194,6 +213,11 @@ X = random.normal(size=(400, 4))
 y = (X[:, 0] + int(month) * X[:, 1] + random.normal(size=400) > 0).astype(int)
 where = MLflowConfig(server, "churn", artifacts or None)
 parents = find_sessions(where, "prod")
+scoring = "roc_auc"
+if mode == "greedy":
+    parents_best = json.loads(MlflowClient(server).get_run(parents[0])
+                              .data.params["best_params"])["learning_rate"]
+    scoring = other_config
 if kind == "CVSearch":
     Search, options = CVSearch, {"cv": 3}
 else:
@@ -203,11 +227,19 @@ else:
 search = Search(
     model, {"learning_rate": FloatDistribution(0.01, 0.3, log=True),
             "max_depth": IntDistribution(2, 6)},
-    n_trials=6, n_seeds=2, mode=mode, parents=parents, scoring="roc_auc",
+    n_trials=6, n_seeds=2, mode=mode, parents=parents, scoring=scoring,
     **options, max_concurrent_trials=2, mlflow_config=where, data_label="prod",
     ray_config=RayConfig("auto", storage)).fit(X, y)
 search.best_estimator_.predict(X)
 print("RUN", search.run_id_, len(search.cv_results_["params"]))
+if mode == "greedy":
+    from rehone import _trials
+
+    _trials._refit = located
+    result = search.challenger(X[:100], y[:100])
+    assert result.incumbent.learning_rate == parents_best
+    assert result.estimator.learning_rate != parents_best
+    print("COMPARED", result.parent_run_id, result.incumbent.cluster_)
 """
 
 
@@ -216,11 +248,12 @@ print("RUN", search.run_id_, len(search.cv_results_["params"]))
 def test_retraining(library, stored, store, tmp_path, request):
     """Four months, each a process of its own, as a scheduled job would be.
 
-    The third is cross-validated, and a parent of the greedy holdout search."""
+    The third is cross-validated, and a parent of the greedy holdout search,
+    which is then compared with its best config."""
     pytest.importorskip(library)
     if stored == "s3":
         request.getfixturevalue("s3")  # before the cluster, as below
-    request.getfixturevalue("other_cluster")
+    cluster = request.getfixturevalue("other_cluster")
     server = request.getfixturevalue("mlflow_server")
     artifacts, storage = (("s3://models/churn", "s3://models/ray")
                           if stored == "s3" else ("", str(tmp_path / "files")))
@@ -256,3 +289,9 @@ def test_retraining(library, stored, store, tmp_path, request):
         # The newest session comes first, so its best config is always reused
         assert not earlier or earlier[-1] in named
         earlier.append(run_id)
+    [compared] = [line[1:] for line in lines if line[:1] == ["COMPARED"]]
+    assert compared == [earlier[-2], cluster]
+    run = client.get_run(run_id)
+    assert run.info.status == "FINISHED"
+    assert run.data.tags["rehone.incumbent"] == earlier[-2]
+    assert run.data.metrics["challenger_gain"] > 0

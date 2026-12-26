@@ -205,7 +205,7 @@ To keep that consistent:
 - **Decided:** training reports the length actually trained, and warns when
   `max_iter` shortens a model.
 - **Decided:** the refit uses the same full length and pruning steps as the trial.
-  **Proposed:** so does the challenger.
+  **Decided:** so does the incumbent of a comparison.
 - **Decided:** record the length actually trained, not only the configured 500,
   and warn once when a searched length exceeds `max_iter`. In a search over
   100 to 500 trees, everything above 300 is the same model.
@@ -233,17 +233,18 @@ Ray, and the user's estimator or hook places its own model.
 ## Challenger instead of promotion
 
 **Decided:** promotion is dropped in its current form.
-**Proposed:** only fully trained models can be challengers. Partly trained ones
+**Decided:** only fully trained models are compared. Partly trained ones
 are scored for pruning and never leave the trial.
-**Proposed:** the library returns a challenger and never writes to a model
+**Decided:** the library returns a comparison and never writes to a model
 registry.
 
 ```python
-result = search.challenger(X_test, y_test, incumbent=None)
-# .estimator .config .score .incumbent_score .is_better .parent_run_id
+result = search.challenger(X_test, y_test, incumbent=None, min_gain=0.0)
+# .estimator .config .score .incumbent .incumbent_score .gain .is_better
+# .parent_run_id
 ```
 
-- By default the incumbent is the best earlier config, refitted on the same
+- By default the incumbent is the best config of the parent listed first, refitted on the same
   training data. Both models are scored on the same test data.
 - `incumbent=` accepts a fitted model, such as the one in production, so no
   adapter is needed.
@@ -252,7 +253,14 @@ result = search.challenger(X_test, y_test, incumbent=None)
   warm or greedy session usually retrains the incumbent anyway, if the most recent
   session is listed first, as `find_sessions` does. It can still be missing: outside
   the current search space, or pruned in a warm session.
-- **Open:** how large a gain counts as better on a small test set.
+- **Decided:** a gain above `min_gain`, by default 0, counts as better, in the scorer's units.
+  The result also holds the gain itself, since rehone informs and doesn't promote. With 200
+  test rows and other seeds, a random forest config beats itself by up to 0.020 of accuracy in
+  95% of cases: the table is in [api.md](api.md#comparing-with-an-incumbent).
+- **Decided:** the incumbent stands for the model that the earlier session gave. It keeps its
+  own values, also outside the current space, and what can't be restored exactly is an error.
+- **Decided:** the search keeps its training data for this, but not in a pickle.
+- **Decided:** the comparison is recorded in the session's run, and a later one replaces it.
 
 ## Pipelines
 

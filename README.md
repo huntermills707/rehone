@@ -97,9 +97,10 @@ By default, the incumbent is the best config of the first parent, so list the se
 config you use first. To compare with the model in production itself, pass it:
 `greedy.challenger(X_test, y_test, incumbent=production_model)`.
 
-**On few test rows the gain is mostly noise:** with 200 rows, one of our random forests beat
-an equal one by up to 2 points of accuracy. The comparison is recorded in MLflow; deploying is
-up to you. See [Comparing with an incumbent](docs/api.md#comparing-with-an-incumbent).
+**On few test rows the gain is mostly noise:** with 200 rows, a random forest came out ahead of
+an equal one 41% of the time, sometimes by 2 points of accuracy. The comparison is recorded in
+MLflow; deploying is up to you. See
+[Comparing with an incumbent](docs/api.md#comparing-with-an-incumbent).
 
 ## Small data
 
