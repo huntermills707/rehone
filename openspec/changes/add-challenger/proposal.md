@@ -30,6 +30,7 @@ It gives information and decides nothing: no promotion, no registry, no deployme
 | Which earlier config? | **The best one of the parent listed first** (user). If that parent has no completed trial, the next one, as when choosing configs to reuse |
 | Is it recorded? | **Yes, in the search's own MLflow run** (user). A second comparison replaces the first |
 | Must the earlier config lie in the current space? | No. The space says what to try next, not what ran last month. Its values are set on the current estimator |
+| Equal scores in a session | The trial that ended first is the best, in `best_params_` too. Until now `fit` took the one that started first, but sessions are recorded in the order trials ended, so a parent's best could not be told from its record |
 | The best config is that same earlier config | Nothing is trained: the result is a gain of 0, and not better |
 | Does the result hold the incumbent model? | Yes, as `incumbent`. It is last month's config trained on today's data, which is what to deploy if the challenger is no better. It can also be passed back as `incumbent=`, to compare on other test rows without training again |
 | A fresh search without `incumbent` | An error: it has no parents |
@@ -57,6 +58,8 @@ It gives information and decides nothing: no promotion, no registry, no deployme
 
 - **Code:** a method on the shared base class in `search.py`, and small additions to
   `_seeds.py` and `_recording.py`. No new module.
+- **Existing behaviour:** `best_params_` can be another of several configs with exactly the same
+  score, when trials ran at the same time.
 - **Public API:** `challenger` on `HoldoutSearch` and `CVSearch`. `docs/api.md` describes it
   already, without `min_gain`, `gain` and `incumbent` in the result. The type of the result is
   not exported, like that of `check_steps`.

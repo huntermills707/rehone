@@ -54,11 +54,20 @@ name the session that the incumbent's config came from, and be None for a model 
 Without `incumbent`, the incumbent SHALL be the best completed config of the parent listed
 first, trained again on all rows passed to `fit`, in the same way and with the same resources as
 `best_estimator_`. If that parent has no completed trial, the next one with any SHALL be used.
-Among equal scores, the trial recorded first is the best.
+Among trials with equal scores, a search SHALL take the one that ended first as its best, so that
+the incumbent is the config that the parent's `best_params_` gave.
 
 #### Scenario: Greedy search
 - **WHEN** a greedy search has two parents, and `challenger` is called with test data only
 - **THEN** the best config of the first parent is trained on all rows passed to `fit`, and `parent_run_id` names that parent
+
+#### Scenario: Tied scores
+- **WHEN** several trials of the parent had the same highest score, and ran at the same time
+- **THEN** the incumbent's config is the parent's `best_params_`
+
+#### Scenario: Whole number and fraction
+- **WHEN** the parent's best config has `max_features=1`, which means one feature, and the space is now a range of fractions up to 1.0
+- **THEN** the incumbent is trained with `1`, and is not taken for the same config as one with `1.0`
 
 #### Scenario: Skipped by the search
 - **WHEN** that config was pruned in this search, or lies outside its space
@@ -82,24 +91,34 @@ Among equal scores, the trial recorded first is the best.
 
 ### Requirement: Configs that can't be restored
 A tuple becomes a list in the trials file, and the keys of a dict become texts. Such a value
-SHALL be taken from the current search space where that has it. If it doesn't, the call SHALL
-raise an error that names the parameter and says to pass a model as `incumbent`, rather than
-compare with another model. The same applies to a parameter that the estimator no longer has.
+SHALL be taken from the current search space, or from the estimator, where one of them has it.
+If neither does, the call SHALL raise an error that names the parameter and says to pass a model
+as `incumbent`, rather than compare with another model. The same applies to a parameter that the
+estimator doesn't accept.
 
 #### Scenario: Tuple in the space
 - **WHEN** the incumbent's config has `hidden_layer_sizes=(100, 50)`, and the space still has that choice
 - **THEN** the incumbent is trained with the tuple
 
-#### Scenario: Tuple no longer in the space
-- **WHEN** the space no longer has that choice
+#### Scenario: Tuple now set on the estimator
+- **WHEN** `hidden_layer_sizes` is no longer searched, and the estimator has the value `(100, 50)`
+- **THEN** the incumbent is trained with the tuple
+
+#### Scenario: Tuple found nowhere
+- **WHEN** neither the space nor the estimator has that value
 - **THEN** an error names `hidden_layer_sizes`, and nothing is trained
+
+#### Scenario: Parameter the estimator doesn't list
+- **WHEN** the parent searched LightGBM's `max_bin`, which `get_params` lists only once it is set
+- **THEN** the incumbent is trained with its earlier value
 
 ### Requirement: Keeping the training data
 A fitted search SHALL keep the data passed to `fit` for as long as it exists, without copying it.
-A pickle or clone of the search SHALL NOT contain that data.
+A pickle or clone of the search SHALL NOT contain it, apart from what `best_estimator_` itself
+stores, as nearest neighbours do.
 
 #### Scenario: Pickled search
-- **WHEN** a search fitted on 100 MB of data is pickled
+- **WHEN** a search over a linear model, fitted on 100 MB of data, is pickled
 - **THEN** the pickle doesn't contain that data
 
 #### Scenario: Restored search with a model
@@ -134,5 +153,5 @@ What can be checked without training SHALL raise an error before the incumbent i
 - **THEN** an error says for which one, and nothing is recorded
 
 #### Scenario: Session that can't be reached
-- **WHEN** the search's MLflow run no longer exists, or its server doesn't answer
-- **THEN** MLflow's error is raised before any training
+- **WHEN** the search's MLflow run was deleted, or its server doesn't answer
+- **THEN** an error is raised before any training

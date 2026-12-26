@@ -15,7 +15,11 @@ Checked with a prototype:
 | That also works after `ray.shutdown()`, once `_locations.connect` has run again. A refit takes 1.2 s | `challenger` connects first (D3) |
 | MLflow accepts metrics and tags on a finished run, which stays finished. A second value replaces the first. Params can't be changed | Record metrics and tags, not params (D4) |
 | sklearn's stand-in scorer for `scoring=None` calls `score` on the model it is given, not on the search's estimator | A foreign incumbent is scored by its own `score` |
-| `trials.json` returns `(5, 3)` as `[5, 3]` | Take such values from the space, or raise an error (D2) |
+| `trials.json` returns `(5, 3)` as `[5, 3]`, but keeps `1` and `1.0` apart | Restore lists and dicts only. Use the rest as recorded (D2) |
+| `_within` turns `1` into `1.0` for a float range, and `json_form` calls them equal. A random forest scored 0.783 with `max_features=1` and 0.833 with `1.0` | Neither is used for the incumbent (D2) |
+| `LGBMClassifier().get_params()` doesn't list `max_bin`, but `set_params` accepts and keeps it | Let `set_params` decide which names are right (D2) |
+| In two of three searches with tied scores and trials at once, the first best trial in `trials.json` was not `best_params_` | `fit` picks the best in the recorded order (D1) |
+| MLflow still returns a deleted run, and refuses to write to it. It stores metrics and tags one after the other | Check the run's state first (D3) |
 
 How much a gain means, for one random forest config trained with 16 different seeds on 600 rows and
 scored by accuracy:
@@ -44,14 +48,18 @@ So with `min_gain=0`, `is_better` alone says little. The docs show this table.
 
 ### D1. What the fitted search keeps
 
-At its end, `fit` sets three private attributes next to the results:
+At its end, `fit` sets two private attributes next to the results:
 
-- `_scorer`, which a pickle keeps, so that a restored search can still score.
 - `_task`, the `Task` of the search. It refers to the caller's `X` and `y` without a copy.
 - `_earlier`, the best config of the first parent as recorded, with its run ID, or None. `fit` has
   read the parents anyway, so nothing is read again, and a parent deleted since doesn't matter.
 
-`__getstate__` leaves out `_task`. `clone` copies parameters only, so it needs nothing.
+`__getstate__` leaves out `_task`. `clone` copies parameters only, so it needs nothing. The
+scorer isn't kept: `check_scoring` makes it again from the parameters, also in a restored search.
+
+`fit` picks its best trial from `session.trials`, which has the order of `trials.json`, instead of
+the order in which trials started. Both the incumbent and reused configs then agree with
+`best_params_` on ties.
 
 *Alternative:* read the parents again in `challenger`. That needs MLflow for something already
 known, and gives another answer if `parents` was changed.
@@ -64,38 +72,45 @@ memory. The docs say not to change the data in place before the comparison.
 A function in `_seeds.py`, without MLflow or Ray, turns the recorded config into one for
 `set_params`:
 
-- A value that the current space has comes from the space, through `_within`, as for reused configs.
-- Any other number, text, boolean or None is used as it is.
-- Any other list or dict is an error, since JSON may have changed it.
-- A name that the estimator lacks is an error.
+- A number, text, boolean or None is used as recorded, whatever the space says.
+- For a list or dict, the choice in the space with the same `json_form` is used, or else the
+  estimator's own value if that has it. If neither does, it is an error, since JSON may have
+  changed the value.
+- `clone(estimator).set_params(**config)` finds names that the estimator doesn't accept. sklearn's
+  error names them, and ours adds the advice to pass a model.
 
 This differs from choosing configs to reuse on purpose. A seed must lie in the space, and drops
 parameters that are no longer searched. The incumbent stands for what ran before, so it keeps
 them.
 
 Whether it is the same config as the best one is decided on the values of all names that either
-has, filled up with the estimator's own, and compared with `json_form`.
+has, filled up with the estimator's own. They are compared in their JSON form, but with `1` and
+`1.0` as different values: at worst that trains once too often. Every value of such a config is in
+the space or on the estimator, so it can always be restored first.
 
 ### D3. Order of the steps
 
-1. Check `min_gain`, that the search is fitted, and the numbers of rows.
+1. Check `min_gain`, that the search is fitted, and, with sklearn's `indexable`, the numbers of
+   rows. That also turns sparse formats that can't be indexed into one that can, as in `fit`.
 2. Get the incumbent's config, if one is needed. Errors about parents, a restored search and
    values that can't be restored come from here.
-3. Read the session's run, which shows that MLflow answers.
+3. Read the session's run, which shows that MLflow answers, and that the run isn't deleted.
 4. Score `best_estimator_`. Bad test data fails here, before anything is trained.
 5. Unless a model was passed or the config is the same: connect to Ray, check that a machine still
    has the resources, and train the incumbent with `held` and `refit`.
 6. Score the incumbent, record, return.
 
-Each model gets its own copy of the test rows, by `_select`, as a stage may edit them. With the
-same config, the incumbent is `best_estimator_` and its score is taken over, not computed again.
+Each model gets its own copy of the test rows, by `_safe_indexing`, as a stage may edit them. This
+doesn't use `_trials`, which imports Ray: a restored search that compares with a passed model
+never connects, and Ray must not be imported before `connect` has prepared it. With the same
+config, the incumbent is `best_estimator_` and its score is taken over, not computed again.
 
 `fit` ignores `StepTrainingWarning`s in the final fit, and so does this. Ctrl-C ends the training
 task, as in `fit`.
 
 ### D4. Recording
 
-One `log_batch` on the session's run, so that a comparison is recorded whole or not at all:
+One `log_batch` on the session's run, after both models have been scored:
 
 - Metrics at step 0: `challenger_score`, `incumbent_score`, `challenger_gain`.
 - Tags: `rehone.incumbent` (the parent's run ID, or the model's type through `model_type`),
