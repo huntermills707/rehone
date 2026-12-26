@@ -99,9 +99,10 @@ parents of the other. What to know:
 
 - **Rows sorted by time:** a whole number for `cv` trains most folds on later rows than
   they are scored on. Use `cv=TimeSeriesSplit(5)`. For groups, use `cv=GroupKFold(5)`.
-- **Length:** models train exactly as configured. In `HoldoutSearch`, `max_iter` caps them at
-  1000 steps, and with pruning on, models with `partial_fit`, such as `SGDClassifier`, train
-  exactly `max_iter` passes. So the same config may train another length there.
+- **Length:** models train exactly as configured. In `HoldoutSearch`, `max_iter` caps LightGBM
+  and XGBoost at 1000 trees, and with pruning on, models with `partial_fit`, such as
+  `SGDClassifier`, train exactly `max_iter` passes. So the same config may train another
+  length there.
 - **Time:** the folds of a trial run one after another, and nothing is stopped early. Slow
   models with many folds take long.
 - **The best score is too optimistic,** as the best of many. Hold back some rows from the

@@ -4,11 +4,14 @@ is recorded."""
 import numpy as np
 import pytest
 from mlflow.tracking import MlflowClient
+from numpy.testing import assert_array_equal
 from optuna.distributions import FloatDistribution as Float
 from sklearn.base import clone
 from sklearn.cluster import KMeans
-from sklearn.linear_model import SGDClassifier
-from sklearn.model_selection import GroupKFold, PredefinedSplit
+from sklearn.linear_model import LogisticRegression, Ridge, SGDClassifier
+from sklearn.model_selection import (
+    GroupKFold, KFold, PredefinedSplit, StratifiedKFold,
+)
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from test_boosters import lightgbm, xgboost
@@ -63,6 +66,19 @@ def test_a_good_search_gets_as_far_as_ray(options):
 def test_errors(options, message):
     with pytest.raises(ValueError, match=message):
         search(**options).fit(X, Y)
+
+
+@pytest.mark.parametrize("model, expected", [
+    (Ridge(), KFold(5)), (LogisticRegression(), StratifiedKFold(5)),
+    (make_pipeline(StandardScaler(), LogisticRegression()), StratifiedKFold(5)),
+])
+def test_default_folds_depend_on_the_model(model, expected):
+    """Sorted labels, which a regressor may have too."""
+    y = np.arange(40) // 25
+    ours = CVSearch(model, {})._splits(X, y, None)
+    for our_sides, their_sides in zip(ours, expected.split(X, y), strict=True):
+        assert_array_equal(np.concatenate(our_sides),
+                           np.concatenate(their_sides))
 
 
 def test_groups():

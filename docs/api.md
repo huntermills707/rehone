@@ -184,10 +184,10 @@ What it shares with `HoldoutSearch` means the same there. What differs:
 
 - **No training parameters.** Each fold gets one plain `fit`, so there is no `max_iter`,
   `enable_pruning`, `steps`, `grace_period` or `reduction_factor`, and no trial is pruned.
-- **`max_iter` has no counterpart.** A model trains exactly as configured: 2000 trees are
-  2000 trees, where `HoldoutSearch` stops at 1000 by default. A `partial_fit` model uses
-  its own `fit`, not `max_iter` passes. The same config can therefore train another length
-  in the two classes, which matters when one is a parent of the other.
+- **`max_iter` has no counterpart.** A model trains exactly as configured: 2000 LightGBM
+  trees are 2000 trees, where `HoldoutSearch` stops at 1000 by default. A `partial_fit`
+  model uses its own `fit`, not `max_iter` passes. The same config can therefore train
+  another length in the two classes, which matters when one is a parent of the other.
 - **`cv_results_`** has one entry per trial, named as in sklearn: `params`,
   `mean_test_score`, `std_test_score`, `rank_test_score` and `split0_test_score`,
   `split1_test_score` and so on, plus `outcome` (`completed` or `failed`). There is no
