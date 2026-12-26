@@ -286,7 +286,9 @@ noise to both sides.
 - **List the session whose config is in use first.** The incumbent is the best config of the
   first parent, its `best_params_`, whether or not you deployed it. If the last comparison was
   won, that session is `search.run_id_`, else the result's `parent_run_id`. `find_sessions`
-  gives the newest first, which may have lost its comparison.
+  gives the newest first, which may have lost its comparison. Note `parent_run_id` before you
+  compare again with a model you pass: it is None then, and MLflow holds the latest comparison
+  only.
 - If the first parent has no completed trial, the next one that has any is used. A parent that
   was interrupted gives the best config it had completed.
 - **It is trained like `best_estimator_`:** on all rows passed to `fit`, on Ray, with the same
@@ -311,7 +313,7 @@ noise to both sides.
   model, set `scoring`, or one side may be an accuracy and the other an R².
 - **The search keeps the data passed to `fit`,** as a reference, not a copy. Don't change it in
   place before the comparison. `del search` frees it.
-- **A pickle of the search leaves the data out,** apart from what `best_estimator_` itself
+- **A pickle or a copy of the search leaves the data out,** apart from what `best_estimator_` itself
   stores. A restored search can still compare with a model you pass, but can't train the earlier
   config.
 - **The comparison is recorded** in the search's MLflow run: the metrics `challenger_score`,

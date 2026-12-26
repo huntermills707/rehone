@@ -250,9 +250,8 @@ result = search.challenger(X_test, y_test, incumbent=None, min_gain=0.0)
   adapter is needed.
 - This removes aliases, locks, conflict handling and retries.
 - The best config of the first parent listed is already the top-ranked seed, so a
-  warm or greedy session usually retrains the incumbent anyway, if the most recent
-  session is listed first, as `find_sessions` does. It can still be missing: outside
-  the current search space, or pruned in a warm session.
+  warm or greedy session usually retrains the incumbent anyway. It can still be missing:
+  outside the current search space, or pruned in a warm session.
 - **Decided:** a gain above `min_gain`, by default 0, counts as better, in the scorer's units.
   The result also holds the gain itself, since rehone informs and doesn't promote. With 200
   test rows and other seeds, a random forest config beats itself by up to 0.020 of accuracy in

@@ -1,5 +1,6 @@
 """Searching for the best config of an estimator."""
 
+import copy
 import json
 import math
 import numbers
@@ -228,7 +229,8 @@ class _Search(BaseEstimator):
             incumbent = self._train(config)
         incumbent_score = score if incumbent is self.best_estimator_ else (
             _test_score(scorer, incumbent, X_test, y_test, "the incumbent"))
-        gain = score - incumbent_score
+        # Two infinite scores have no difference
+        gain = 0.0 if score == incumbent_score else score - incumbent_score
         result = Comparison(
             self.best_estimator_, self.best_params_, score, incumbent,
             incumbent_score, gain, bool(gain > min_gain),
@@ -251,8 +253,8 @@ class _Search(BaseEstimator):
             return parent, None
         if not hasattr(self, "_task"):
             raise ValueError(
-                "The training data isn't stored with a search that was "
-                f"pickled, so the best config of the parent {parent.run_id!r} "
+                "The training data isn't stored with a pickle or a copy of a "
+                f"search, so the best config of the parent {parent.run_id!r} "
                 f"can't be trained. {_seeds.PASS_A_MODEL}")
         return parent, config
 
@@ -802,6 +804,9 @@ def _test_score(scorer, model, X, y, name):
     # Selecting rows copies them, as a pipeline's stage may edit its input
     held_out = [None if data is None else _safe_indexing(data, rows)
                 for data in (X, y)]
+    # The rows of a list are still the caller's
+    held_out = [copy.deepcopy(data) if isinstance(data, list) else data
+                for data in held_out]
     score = float(scorer(model, *held_out))
     if math.isnan(score):
         raise ValueError(f"The test score of {name} is not a number")

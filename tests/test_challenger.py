@@ -15,7 +15,7 @@ from numpy.testing import assert_array_equal
 from optuna.distributions import CategoricalDistribution as Choice
 from optuna.distributions import FloatDistribution as Float
 from optuna.distributions import IntDistribution as Int
-from sklearn.base import clone
+from sklearn.base import BaseEstimator, clone
 from sklearn.cluster import KMeans
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.exceptions import NotFittedError
@@ -110,6 +110,7 @@ def trained(ray_cluster, monkeypatch):
 
     def counted(fetch, config, resources):
         configs.append(config)
+        assert resources == {"cpu": 1}
         return refit(fetch, config, resources)
 
     monkeypatch.setattr(_trials, "refit", counted)
@@ -220,6 +221,30 @@ def test_stage_that_edits_its_input(ray_cluster):
     assert_array_equal(X_test, before)
 
 
+class EditsRows(BaseEstimator):
+    """Scores what the first row holds, after changing it."""
+
+    def __init__(self, first=0.0):
+        self.first = first
+
+    def fit(self, X, y=None):
+        self.fitted_ = True
+        return self
+
+    def score(self, X, y=None):
+        X[0][0] += 1
+        return self.first + X[0][0]
+
+
+def test_list_whose_rows_are_edited(ray_cluster):
+    search = fit(model=EditsRows(), space={"first": Float(0, 0)},
+                 X=[[0.0]] * 10, y=None)
+    X_test = [[0.0], [0.0]]
+    result = search.challenger(X_test, None, EditsRows().fit(X))
+    assert (result.score, result.incumbent_score) == (1, 1)
+    assert X_test == [[0.0], [0.0]]
+
+
 def test_no_target(ray_cluster):
     X, _ = data(100, 0)
     search = fit(model=KMeans(random_state=0), y=None, X=X,
@@ -294,9 +319,20 @@ def test_same_model_as_a_search_gives(trained, kind, options):
     assert result.incumbent.t_ == expected.t_ == search.best_estimator_.t_
 
 
-def test_resources_of_a_trial(ray_cluster):
+def test_resources_of_a_trial(ray_cluster, monkeypatch):
+    """Reserved for the incumbent too, and not waited for if they are gone."""
+    from rehone import _trials
+
     search, _ = beaten(resources_per_trial={"cpu": 2})
+    reserved, refit = [], _trials.refit
+    monkeypatch.setattr(_trials, "refit", lambda fetch, config, resources: (
+        reserved.append(resources) or refit(fetch, config, resources)))
     assert search.challenger(X, Y).incumbent.n_jobs_ == 2
+    assert reserved == [{"cpu": 2}]
+    search._task = dataclasses.replace(search._task, resources={"cpu": 99})
+    with pytest.raises(ValueError, match="No machine"):
+        search.challenger(X, Y)
+    assert len(reserved) == 1
 
 
 def test_parent_without_completed_trials(trained):
@@ -543,6 +579,28 @@ def test_recording(trained):
         "rehone.is_better": "False"}
     assert "scripted=toys.Scripted" in last["tags"]["rehone.incumbent"]
     assert MlflowClient().search_registered_models() == models == []
+
+
+def test_clock_that_is_behind(ray_cluster, monkeypatch):
+    """As on another machine. The second comparison still counts."""
+    from rehone import _recording
+
+    search = fit(space={"final": Float(0.5, 0.5)})
+    search.challenger(X, Y, Scripted(0.25).fit(X, Y))
+    monkeypatch.setattr(_recording, "get_current_time_millis", lambda: 1000)
+    search.challenger(X, Y, Scripted(0.75).fit(X, Y))
+    _, run = content(search.run_id_)
+    assert run["metrics"]["challenger_gain"] == -0.25
+    assert run["metrics"]["incumbent_score"] == 0.75
+
+
+def test_infinite_scores(ray_cluster):
+    search = fit(space={"final": Float(0.5, 0.5)}, scoring=minus_infinity)
+    assert search.challenger(X, Y, Scripted().fit(X, Y)).gain == 0
+
+
+def minus_infinity(model, X, y):
+    return float("-inf") if len(model.X_) == 50 else 0.0
 
 
 def test_recording_that_fails(ray_cluster, monkeypatch):

@@ -111,7 +111,9 @@ class Session:
 
 def add_comparison(client, run_id, result, min_gain):
     """Record what `challenger` found, in place of an earlier comparison."""
-    now = get_current_time_millis()
+    # MLflow shows the latest value, and the clock of another machine may be behind
+    earlier = client.get_metric_history(run_id, "challenger_gain")
+    now = max([get_current_time_millis(), *(m.timestamp + 1 for m in earlier)])
     incumbent = result.parent_run_id or model_type(result.incumbent)
     client.log_batch(
         run_id,
