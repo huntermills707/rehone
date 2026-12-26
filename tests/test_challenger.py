@@ -236,13 +236,17 @@ class EditsRows(BaseEstimator):
         return self.first + X[0][0]
 
 
-def test_list_whose_rows_are_edited(ray_cluster):
+@pytest.mark.parametrize("kind", ["list", "array of objects"])
+def test_rows_that_are_edited(ray_cluster, kind):
     search = fit(model=EditsRows(), space={"first": Float(0, 0)},
                  X=[[0.0]] * 10, y=None)
     X_test = [[0.0], [0.0]]
+    if kind != "list":
+        X_test = np.empty(2, dtype=object)
+        X_test[:] = [[0.0], [0.0]]
     result = search.challenger(X_test, None, EditsRows().fit(X))
     assert (result.score, result.incumbent_score) == (1, 1)
-    assert X_test == [[0.0], [0.0]]
+    assert list(X_test) == [[0.0], [0.0]]
 
 
 def test_no_target(ray_cluster):
@@ -585,13 +589,18 @@ def test_clock_that_is_behind(ray_cluster, monkeypatch):
     """As on another machine. The second comparison still counts."""
     from rehone import _recording
 
-    search = fit(space={"final": Float(0.5, 0.5)})
+    search = fit(space={"final": Float(0.5, 0.5)}, scoring=less_first_value)
     search.challenger(X, Y, Scripted(0.25).fit(X, Y))
     monkeypatch.setattr(_recording, "get_current_time_millis", lambda: 1000)
-    search.challenger(X, Y, Scripted(0.75).fit(X, Y))
+    search.challenger(X + 1, Y, Scripted(0.75).fit(X, Y))
     _, run = content(search.run_id_)
-    assert run["metrics"]["challenger_gain"] == -0.25
-    assert run["metrics"]["incumbent_score"] == 0.75
+    assert run["metrics"] == {
+        "best_score": 0.5, "challenger_score": -0.5, "incumbent_score": -0.25,
+        "challenger_gain": -0.25}
+
+
+def less_first_value(model, X, y):
+    return model.final - X[0, 0]
 
 
 def test_infinite_scores(ray_cluster):

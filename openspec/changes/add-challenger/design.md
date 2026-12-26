@@ -112,8 +112,8 @@ the space or on the estimator, so it can always be restored first.
    has the resources, and train the incumbent with `held` and `refit`.
 6. Score the incumbent, record, return.
 
-Each model gets its own copy of the test rows, by `_safe_indexing`, as a stage may edit them. This
-doesn't use `_trials`, which imports Ray: a restored search that compares with a passed model
+Each model gets its own deep copy of the test rows, as a stage may edit them. `_safe_indexing`, as
+in the trials, would share the rows of a list or of an array of objects. This doesn't use `_trials`, which imports Ray: a restored search that compares with a passed model
 never connects, and Ray must not be imported before `connect` has prepared it. With the same
 config, the incumbent is `best_estimator_` and its score is taken over, not computed again.
 

@@ -17,7 +17,7 @@ from sklearn.base import BaseEstimator, clone, is_classifier
 from sklearn.exceptions import FitFailedWarning
 from sklearn.metrics import check_scoring
 from sklearn.model_selection import check_cv
-from sklearn.utils import _safe_indexing, indexable
+from sklearn.utils import indexable
 from sklearn.utils.validation import _num_samples, check_is_fitted
 
 from rehone import _locations, _seeds
@@ -178,8 +178,8 @@ class _Search(BaseEstimator):
             restored from a pickle doesn't have.
         min_gain : float
             The gain must be larger than this to count as better, in the units
-            of the scorer. On few test rows, a model often "wins" against an
-            equal one: with 0, that is up to half of the time.
+            of the scorer. With 0, a model "wins" against an equal one about
+            half of the time, and on few test rows by more.
 
         Returns
         -------
@@ -800,14 +800,8 @@ def _check_resources(resources):
 
 
 def _test_score(scorer, model, X, y, name):
-    rows = np.arange(_num_samples(X))
-    # Selecting rows copies them, as a pipeline's stage may edit its input
-    held_out = [None if data is None else _safe_indexing(data, rows)
-                for data in (X, y)]
-    # The rows of a list are still the caller's
-    held_out = [copy.deepcopy(data) if isinstance(data, list) else data
-                for data in held_out]
-    score = float(scorer(model, *held_out))
+    # Copies, as a pipeline's stage may edit its input
+    score = float(scorer(model, copy.deepcopy(X), copy.deepcopy(y)))
     if math.isnan(score):
         raise ValueError(f"The test score of {name} is not a number")
     return score
