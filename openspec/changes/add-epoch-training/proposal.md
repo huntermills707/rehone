@@ -52,7 +52,7 @@ models, have never been tried with rehone.
 - `step-training`: nets are no longer among the models that get a plain `fit`, and neither is
   `MLPClassifier` with several output columns. A net inside another model does get one, where
   `OneVsRestClassifier` and `MultiOutputRegressor` overtrain it today.
-- `holdout-search`: what reserving a GPU means.
+- `holdout-search`: what reserving a GPU means, and which mistakes are found before Ray starts.
 
 ## Impact
 

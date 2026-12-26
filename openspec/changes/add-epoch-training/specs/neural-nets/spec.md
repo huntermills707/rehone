@@ -52,7 +52,7 @@ search, nor change files in the folder that the search was started from.
 
 #### Scenario: Checkpoints in the final fit
 - **WHEN** a net with `Checkpoint(load_best=True)` is searched, and compared with `challenger`, from a folder with a `params.pt`
-- **THEN** that folder has the same files with the same contents afterwards
+- **THEN** `params.pt` is unchanged, and the net has added no files to that folder
 
 #### Scenario: Checkpoints in trials
 - **WHEN** two trials of such a net run at once
@@ -93,7 +93,7 @@ that `train_split=None` changes that.
 
 ### Requirement: Nets that can't be sent back
 Trained nets come back from Ray's processes. For a net, also as the last stage of a pipeline, both
-searches SHALL try that with one config of the space,
+searches SHALL try that with one config of the space, unless `steps` is set,
 and raise an error if the net can't be sent, before the first trial and before anything is created in
 MLflow. It SHALL give the cause, and say that a net's classes must be in a file that can be imported.
 

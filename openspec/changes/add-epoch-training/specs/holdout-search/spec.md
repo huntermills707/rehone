@@ -2,6 +2,30 @@
 
 ## MODIFIED Requirements
 
+### Requirement: Errors before the search starts
+Mistakes that can be found without training or Ray SHALL raise an error before Ray
+starts and before anything is recorded.
+
+#### Scenario: Unknown parameter name
+- **WHEN** a name in the distributions is not a parameter of the estimator
+- **THEN** an error names it
+
+#### Scenario: Early stopping on the model
+- **WHEN** the estimator has its own early stopping on and would train in steps
+- **THEN** the error from training in steps is raised once, not once per trial
+
+#### Scenario: Invalid numbers
+- **WHEN** `n_trials`, `max_concurrent_trials` or `grace_period` is below 1, or `reduction_factor` is not a whole number of at least 2
+- **THEN** an error names the parameter and its value
+
+#### Scenario: Choice that can't be stored
+- **WHEN** a categorical choice can't be written as JSON, such as `StandardScaler()`
+- **THEN** an error names the parameter and the choice
+
+#### Scenario: Length only searched configs have
+- **WHEN** the estimator has 2000 trees but the space only tries 100 to 500, with `max_iter=1000`
+- **THEN** no warning says that `max_iter` shortens the model
+
 ### Requirement: Resources
 Each trial SHALL reserve `resources_per_trial`, by default 1 CPU, and at most
 `max_concurrent_trials` SHALL run at once. Where a model's `n_jobs` is unset, it

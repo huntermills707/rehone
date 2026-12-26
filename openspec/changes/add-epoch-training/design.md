@@ -100,6 +100,7 @@ lowest values of a space may not fit together, and trials report such errors one
 enough, since what fails depends on the classes and versions. A space that searches over
 `torch_load_kwargs` can still fail in the final fit, and so can a net inside a
 wrapper such as `OneVsRestClassifier`: only a net itself or the last stage of a pipeline is tried.
+With an adapter in `steps` the task is skipped, as the adapter may return another kind of model.
 
 `Task` gets a clone of the estimator. A net the user has already fitted would otherwise carry its
 weights to the workers, and fail there with an unexplained error before this check.
@@ -111,7 +112,8 @@ initialized without a GPU. It takes 1 to 2 seconds (a guess), for nets only.
 That function also runs both tasks in a temporary folder, and goes back afterwards, as Ray reuses its
 processes. Files that a model writes to a relative path then don't end up in the user's folder, or in
 that of another search. This applies to all models: in trials, relative paths already lead to the
-trial's folder.
+trial's folder. The files are deleted with the folder. A model that reads them again later needs an
+absolute path, and `Checkpoint` needs `load_best=True` to have an effect on `best_estimator_`.
 
 *Alternative:* check in every trial. That gives the error as "all trials failed", after a session has
 been recorded, and it misses what only the calling process can't load.
