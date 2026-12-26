@@ -471,6 +471,11 @@ search.fit(X.astype(np.float32), y)               # y holds whole numbers (int64
   search. With an adapter in `steps` it doesn't try either.
 - **torch 2.16** can't load what skorch 1.4.0 saves. The same check finds this. Set
   `torch_load_kwargs={"weights_only": False}` on the net, or use an older torch.
+- **Pass a float32 array,** not a DataFrame: `X.to_numpy("float32")`. skorch hands the columns of a
+  DataFrame to the module one by one.
+- **Check names with `__`,** such as `module__width`. skorch notices a wrong one only when it builds the
+  net, so all trials fail with an error that names it, where other models give the error before Ray
+  starts.
 - **Set `grace_period`.** Its default of 10 epochs is also skorch's default for `max_epochs`, so
   such a net is never pruned. With `max_epochs=30` and `grace_period=3`, trials are compared after
   3, 9 and 27 epochs.
@@ -498,10 +503,10 @@ search.fit(X.astype(np.float32), y)               # y holds whole numbers (int64
 
 **Callbacks**
 
-- **`EarlyStopping`** is an error in `HoldoutSearch`, where pruning and `max_iter` control the
-  length. Take it out, or turn it off by its name, such as `callbacks__es=None`. In `CVSearch` it
-  works, and by default needs a `train_split`. Any other callback that stops the net makes its trial fail in
-  `HoldoutSearch`.
+- **`EarlyStopping`** is an error where `HoldoutSearch` trains the net epoch by epoch, as pruning
+  and `max_iter` control the length there. Take it out, or turn it off by its name, such as
+  `callbacks__es=None`. Any other callback that stops such a net makes its trial fail. In
+  `CVSearch`, and for a net with a `fit` of its own, it works, and by default needs a `train_split`.
 - **`Checkpoint`** needs `load_best=True` to have an effect on `best_estimator_`, as the
   files of the final fit are deleted. Leave out `dirname`, or make it a relative one: with an
   absolute one, trials overwrite and load each other's weights.
