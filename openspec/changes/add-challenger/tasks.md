@@ -1,0 +1,20 @@
+# Tasks
+
+## 1. The incumbent
+
+- [ ] 1.1 Update `docs/api.md` first: the signature with `min_gain`, the fields of the result, which earlier config is used and how it is trained, what a pickle leaves out, what is recorded, and the table on noise from the design. Keep the "not built yet" marks until 2.3. Verify that nothing there contradicts the specs
+- [ ] 1.2 Find the best config of the first parent with a completed trial, and restore it for the current estimator (D2), without Ray or MLflow. Verify with tests for equal scores, a parent without completed trials, values outside the space, tuples and dicts in the space and no longer in it, added and removed parameters, a name the estimator lacks, and whether two configs are the same
+- [ ] 1.3 Keep the scorer, the task and that config on the fitted search, and leave the task out of a pickle (D1). Verify that a pickle doesn't grow with the data, that `clone` works, that a second `fit` replaces everything, that the data isn't copied, and that Ray's memory is still freed after a search
+
+## 2. The comparison
+
+- [ ] 2.1 Add `challenger` with a passed model, and its result (D3, D5). Verify with tests for every scenario under "Comparing with an incumbent", "Result of a comparison" and "Mistakes found before training", and for a restored search. Show with a counter that nothing is trained
+- [ ] 2.2 Train the incumbent from the first parent. Verify with tests on Ray for every scenario under "Incumbent from an earlier session" and "Configs that can't be restored", for both searches, with pruning on and off. Compare the incumbent's predictions with those of a search whose best config it is
+- [ ] 2.3 Record the comparison (D4). Verify with tests that read it back from MLflow for every scenario under "Latest comparison", and that a failed comparison records nothing. Then remove the "not built yet" marks in `docs/api.md`, and add a short section to `README.md`. Verify that the examples run as tests
+
+## 3. Integration
+
+- [ ] 3.1 Add a comparison to the greedy search of the remote retraining test, against the separate Ray cluster, MLflow server and S3-style store. Verify that the incumbent was trained on that cluster
+- [ ] 3.2 Run the full suite on 3.11 and 3.14 with the `integrations` group and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
+- [ ] 3.3 Count the new code without comments, docstrings and blank lines, and report it against the guess of 90
+- [ ] 3.4 Update `docs/openspec-brief.md` and `docs/design-notes.md`: change 4 built, its open question settled, and what a later change needs to know. Verify that nothing left contradicts the specs
