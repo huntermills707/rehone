@@ -94,7 +94,9 @@ class _Search(BaseEstimator):
         if isinstance(self.scoring, (list, tuple, set, dict)):
             raise ValueError("scoring must be one scorer, got "
                              f"{self.scoring!r}")
-        scorer = check_scoring(self.estimator, self.scoring)
+        # A clone, as a fitted net may be impossible to load in a Ray process
+        estimator = clone(self.estimator)
+        scorer = check_scoring(estimator, self.scoring)
         options, pruning = self._training()
         given = set()
         config = {name: d.choices[0] if hasattr(d, "choices") else d.low
@@ -115,9 +117,13 @@ class _Search(BaseEstimator):
 
         resources = _check_resources(self.resources_per_trial)
         storage = _locations.storage_path(ray_config)
-        task = _trials.Task(self.estimator, X, y, splits, scorer, options,
+        task = _trials.Task(estimator, X, y, splits, scorer, options,
                             resources)
         with _trials.held(task) as fetch:
+            # A user's own adapter may return another kind of model
+            if is_net(last_stage(estimator)) and (
+                    options is None or options["steps"] is None):
+                _trials.check_net(fetch, config, resources)
             client = MlflowClient(server.value)
             experiment_id, experiment, artifacts = _locations.experiment(
                 mlflow_config, client)

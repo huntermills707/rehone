@@ -6,12 +6,14 @@ Imported only once `_locations.connect` has prepared Ray.
 import copy
 import gc
 import math
+import os
 import signal
 import threading
 import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
@@ -25,7 +27,7 @@ from sklearn.utils import _safe_indexing
 from sklearn.utils.metaestimators import _safe_split
 from sklearn.utils.validation import _num_samples
 
-from rehone._steps import StepTrainingWarning, train_steps
+from rehone._steps import StepTrainingWarning, last_stage, train_steps
 
 COMPLETED, PRUNED, FAILED = "completed", "pruned", "failed"
 
@@ -311,11 +313,38 @@ def _own_interrupt_handler():
 
 def refit(fetch, config, resources):
     """Train a config on all rows, as a Ray task with a trial's resources."""
+    return _run_task(_refit, fetch, config, resources)
+
+
+def check_net(fetch, config, resources):
+    """Raise if a net with this config can't come back from a Ray process."""
+    try:
+        with warnings.catch_warnings():
+            # Such as skorch's that there is no GPU here
+            warnings.simplefilter("ignore")
+            _run_task(_untrained_net, fetch, config, resources)
+    except Exception as error:
+        if isinstance(error, ray.exceptions.RayError) and not isinstance(
+                error, ray.exceptions.RayTaskError):
+            raise  # Ray's own trouble
+        cause = getattr(error, "cause", None) or error
+        raise RuntimeError(
+            "The net can't be sent back from Ray's processes: "
+            f"{type(cause).__name__}: {cause}\nIts classes, such as the module, "
+            "must be in a file that can be imported, not in the script or "
+            "notebook that calls `fit`. If torch refuses to load what skorch "
+            "has saved, as version 2.16 does, set torch_load_kwargs="
+            "{'weights_only': False} on the net") from error
+
+
+def _run_task(work, fetch, config, resources):
+    """What ``work`` returns pickled, from a Ray task with a trial's
+    resources."""
     amounts = dict(resources)
-    task = ray.remote(_refit).options(
+    task = ray.remote(_in_temporary_folder).options(
         num_cpus=amounts.pop("cpu", 0), num_gpus=amounts.pop("gpu", 0),
         memory=amounts.pop("memory", None), resources=amounts)
-    reference = task.remote(fetch, config)
+    reference = task.remote(work, fetch, config)
     try:
         # Pickled by hand: arrays that Ray returns are read-only, and take up
         # its memory for as long as they are used
@@ -323,6 +352,27 @@ def refit(fetch, config, resources):
     except KeyboardInterrupt:
         ray.cancel(reference, force=True)
         raise
+
+
+def _in_temporary_folder(work, fetch, config):
+    """Keeps files that a model writes out of the user's folder. Trials have
+    folders of their own."""
+    before = os.getcwd()
+    with TemporaryDirectory(prefix="rehone-") as folder:
+        os.chdir(folder)
+        try:
+            return work(fetch, config)
+        finally:
+            os.chdir(before)  # Ray uses the process again
+
+
+def _untrained_net(fetch, config):
+    net = last_stage(configure(fetch(), config)[0])
+    try:
+        net.initialize()
+    except Exception:
+        net = None  # the trials report such errors, one by one
+    return cloudpickle.dumps(net)
 
 
 def _refit(fetch, config):

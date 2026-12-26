@@ -133,10 +133,33 @@ parents of the other. What to know:
 
 See [CVSearch](docs/api.md#cvsearch).
 
+## Neural nets
+
+PyTorch modules work through [skorch](https://skorch.readthedocs.io), and train epoch by epoch, so
+that poor ones are stopped early:
+
+```python
+from my_nets import Net             # a PyTorch module, in a file of its own
+from skorch import NeuralNetClassifier
+
+net = NeuralNetClassifier(Net, max_epochs=30, train_split=None)
+search = HoldoutSearch(net, {"lr": FloatDistribution(0.001, 0.5, log=True)},
+                       grace_period=3)
+search.fit(X, y)
+```
+
+- **Put the module in a file,** not in the script or notebook that calls `fit`, or the net can't come
+  back from Ray's processes. rehone checks that before the first trial.
+- **`train_split=None`** trains on all rows. Otherwise skorch holds back 20% of them.
+- **Set `grace_period`** lower than the default of 10 epochs.
+- **On a GPU:** set `device="cuda"` on the net, and pass `resources_per_trial={"gpu": 1}`.
+
+See [Neural nets](docs/api.md#neural-nets) for seeds, callbacks and early stopping.
+
 ## Training in steps
 
 To stop a poor model early, rehone trains it in chunks and scores it in between.
-Models with `partial_fit`, LightGBM and XGBoost are recognised automatically.
+Models with `partial_fit`, LightGBM, XGBoost and skorch nets are recognised automatically.
 Anything else gets one plain `fit` and is never stopped early, with a warning.
 
 **Not stopped early yet**, although the model has `partial_fit`:
@@ -144,8 +167,7 @@ Anything else gets one plain `fit` and is never stopped early, with a warning.
 - `SGDClassifier` and `Perceptron` with `class_weight="balanced"`, which sklearn's
   `partial_fit` refuses. Pass the weights as a dict instead; sklearn's
   `compute_class_weight` gives them. LightGBM is not affected.
-- Classifiers with several output columns. Ordinary multiclass works.
-- skorch models.
+- Classifiers with several output columns, except `MLPClassifier`. Ordinary multiclass works.
 
 See the [backlog](docs/backlog.md) for what could change.
 

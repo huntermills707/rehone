@@ -92,6 +92,9 @@ def connect(config):
         # Ray reads this on import. Otherwise, under `uv run`, it restarts every
         # worker in a copy of the project, without the files in .gitignore
         os.environ.setdefault("RAY_ENABLE_UV_RUN_RUNTIME_ENV", "0")
+    # Ray otherwise replaces Python's `print` for good, and what holds the
+    # original, such as a callback of skorch's, can't be pickled any more
+    os.environ.setdefault("RAY_TQDM_PATCH_PRINT", "0")
     import ray
 
     wanted = config.address

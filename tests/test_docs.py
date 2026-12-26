@@ -1,6 +1,8 @@
 """The examples in docs/api.md and README.md, as written there."""
 
+import os
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -87,6 +89,41 @@ def test_imbalanced_pipeline(names, library):
         code = code.replace("num_leaves", "max_depth").replace("8, 128", "2, 5")
     exec(code.replace("HoldoutSearch(", "search = HoldoutSearch("), names)
     assert 0 < names["search"].best_score_ < 1.001
+
+
+@pytest.fixture
+def my_nets(names, no_ray, tmp_path, monkeypatch):
+    """The module of the example in a file that Ray finds, once started."""
+    pytest.importorskip("skorch")
+    from skorch import NeuralNetClassifier
+
+    code = re.search(r"```python\n(# my_nets.py\n.*?)```", API, re.S)[1]
+    folder = tmp_path / "code"
+    folder.mkdir()
+    (folder / "my_nets.py").write_text(code)
+    monkeypatch.syspath_prepend(folder)
+    monkeypatch.setenv("PYTHONPATH", str(folder), prepend=os.pathsep)
+    names["NeuralNetClassifier"] = NeuralNetClassifier
+    yield names
+    sys.modules.pop("my_nets", None)
+
+
+def test_neural_net(my_nets):
+    exec(quick(example("A neural net")), my_nets)
+    search = my_nets["search"]
+    assert set(search.cv_results_["steps"]) <= {3, 9, 27, 30}
+    assert len(search.best_estimator_.history) == 30
+
+
+def test_readme_neural_net(my_nets):
+    """The module there is any one that needs no arguments."""
+    code = re.search(r"## Neural nets\n.*?```python\n(.*?)```",
+                     (ROOT / "README.md").read_text(), re.S)[1]
+    file = Path("code/my_nets.py")
+    file.write_text(file.read_text().replace("self, inputs,", "self, inputs=6,"))
+    my_nets["X"] = my_nets["X"].astype(np.float32)
+    exec(quick(code), my_nets)
+    assert len(my_nets["search"].best_estimator_.history) == 30
 
 
 def test_library_rehone_does_not_know(names):

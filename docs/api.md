@@ -4,7 +4,7 @@ What the finished package looks like to a user. Each change fills in its part; a
 change that needs something different updates this page first.
 
 **Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Everything here is built, except [Neural nets](#neural-nets).
+adds them settles. Everything here is built.
 
 | Name | For | Added by |
 |---|---|---|
@@ -425,8 +425,6 @@ class CatBoostSteps:
 ```
 
 ## Neural nets
-
-**Not built yet.**
 
 [skorch](https://skorch.readthedocs.io) gives a PyTorch module the interface of sklearn. Both
 searches take its nets, also as the last stage of a pipeline. `HoldoutSearch` recognises them and

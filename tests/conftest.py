@@ -94,6 +94,8 @@ def other_cluster(no_ray):
         no_ray.shutdown()
         process.terminate()
         process.wait(30)
+        # Or the next search would wait for this cluster
+        current.unlink(missing_ok=True)
 
 
 def free_port():
