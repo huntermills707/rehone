@@ -116,7 +116,8 @@ refitted at that length. To tune the length, search over it. Today the refit use
 | Estimator | How it trains in steps |
 |---|---|
 | Has `partial_fit` | One pass at a time, automatic, with a few exceptions (rule 3 of the brief). With pruning off, its own `fit` |
-| Neural nets (skorch, others) | A small `steps` hook, one epoch at a time |
+| skorch nets | One epoch at a time, automatic (below) |
+| Other neural nets | A `steps` adapter of your own |
 | LightGBM, XGBoost | In chunks between pruning checkpoints, automatic (below) |
 | A library we don't know | One line naming how it continues (below) |
 | Anything else | It doesn't: trained once, never pruned |
@@ -142,6 +143,19 @@ is not the one an uninterrupted `fit` would give. That is the user's choice:
 document it and warn once. The warning belongs in the LightGBM hook, since the
 core knows no library's parameters. The refit goes through the same chunks, so
 the final model is trained the way its trial was.
+
+**Neural nets (decided, built).** skorch nets are recognised like LightGBM and XGBoost. An adapter
+for users to copy would leave nets silently unpruned.
+
+- **Through `fit_loop`, not `partial_fit`,** which tells the callbacks each time that training begins:
+  `ReduceLROnPlateau` then forgets its history. In chunks, a net is the one that its own `fit` gives,
+  apart from random draws.
+- **A net that holds rows back,** as skorch does by default, trains as configured, with one warning.
+- **A net is sent back from Ray once before the first trial.** skorch pickles classes by name, so one
+  from a script or notebook would otherwise fail in the final fit, after all trials.
+- **The final fit runs in a temporary folder,** for all models: skorch's `Checkpoint` replaced files of
+  the user's.
+- **rehone places no net on a GPU.** `device="cuda"` is the user's to set, and the reservation is Ray's.
 
 **Decided:** a model that can't train in steps is trained with a plain `fit`,
 never pruned, with one warning per search that pruning is disabled. `max_iter`
@@ -190,6 +204,7 @@ First version:
 | LightGBM | `init_model` | Identical predictions |
 | XGBoost | `xgb_model` | Identical predictions |
 | Any with `partial_fit` | `partial_fit` | Same passes, same model |
+| skorch nets | `fit_loop` | Same predictions |
 
 **Decided: `max_iter` helps define "fully trained".** Setting `max_iter=300`
 asks for at most 300 steps, so a model configured for 500 is fully trained at

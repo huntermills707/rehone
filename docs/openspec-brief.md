@@ -1,10 +1,10 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 to 4 are built. Paste this
+Input for planning rehone in a new session. Changes 1 to 5 are built. Paste this
 to begin the next one:
 
 > Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
-> questions for change 5 with me, then propose change 5 only. Don't write code.
+> questions for change 6 with me, then propose change 6 only. Don't write code.
 
 ## What we are building
 
@@ -42,7 +42,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 | 3 | `add-warm-and-greedy` | Parents, seed ranking, space compatibility, `find_sessions` |
 | 3b | `add-cv-search` | `CVSearch`, without pruning, in all three modes |
 | 4 | `add-challenger` | `challenger()` compares against an incumbent and returns the result |
-| 5 | `add-epoch-training` | skorch hook, GPU check |
+| 5 | `add-epoch-training` | skorch nets train epoch by epoch, and tests that need a GPU |
 | 6 | `add-benchmark` | Run before the first release; "retrain the last config" is the baseline to beat |
 
 The public API these changes build towards is in [api.md](api.md).
@@ -72,9 +72,10 @@ stage caching, pruning a middle pipeline stage.
    models detected through `partial_fit`: with pruning off they use their own
    `fit`, as configured, and their length is reported as unknown.
 3. **Choosing how to train**, first match wins: explicit `steps=`,
-   `partial_fit`, a known `fit` argument (`init_model`, `xgb_model`), plain
-   `fit`. `partial_fit` is skipped for models with `max_epochs`, and for
-   classifiers with `class_weight="balanced"` or several output columns.
+   epochs for a skorch net (change 5), `partial_fit`, a known `fit` argument
+   (`init_model`, `xgb_model`), plain `fit`. `partial_fit` is skipped for other
+   models with `max_epochs`, also inside them, and for classifiers with
+   `class_weight="balanced"` or several output columns, except `MLPClassifier`.
 4. **Every checkpoint is a real fitted estimator** that any sklearn scorer
    accepts. The caller supplies the checkpoints and can stop between them.
 5. **A model that can't train in steps** gets one plain `fit` and one warning
@@ -105,8 +106,7 @@ stage caching, pruning a middle pipeline stage.
 - `max_iter` means total steps in some libraries and "this many more" in
   others. The adapter translates; the core never reads a model's `max_iter`.
 - skorch's `partial_fit` trains `max_epochs` epochs per call, so automatic
-  `partial_fit` would overtrain it. Until change 5 it gets a plain `fit` and the
-  warning from rule 5.
+  `partial_fit` would overtrain it. Change 5 trains it another way.
 
 ### Evidence
 
@@ -211,9 +211,44 @@ The specs hold the behaviour. What a later change needs to know:
   `run.info.lifecycle_stage`.
 - `_trials` imports Ray. What a restored search does without Ray must not import it.
 
+## Change 5: `add-epoch-training`
+
+The specs hold the behaviour. What a later change needs to know:
+
+- **`Epochs`** in `_skorch.py` trains nets through skorch's public `fit_loop` and `notify`, not
+  `partial_fit`. The core imports neither skorch nor torch: a net is told by its `fit_loop` method
+  and `max_epochs`.
+- **`adapter.finish(fitted, X, y)`** is called once, at full length, if the adapter has it. It is for
+  `Epochs` only, and not documented for users.
+- **`_trials._run_task`** runs one task with a trial's resources, in a temporary folder, and brings
+  back what it pickled. The final fit and the check that a net can be sent back both use it.
+- **`Task` holds a clone of the estimator,** so a fitted model doesn't travel with it.
+- **`train_steps` stays internal.**
+
+### Running the GPU tests
+
+`tests/test_gpu.py` is skipped where torch sees no GPU, and nobody runs it automatically. **Run it, and
+the whole suite, on a computer with two GPUs before a release,** and check that nothing in it was
+skipped:
+
+- The group `nets` has a CPU build of torch. On that computer, install a CUDA build below 2.16 instead,
+  with skorch, XGBoost and the other test packages.
+- `python -m pytest tests/test_gpu.py -rs`. The five tests take about 4 minutes.
+- Each test uses one computer. There are none with a Ray cluster of several.
+
+### Known traps
+
+- skorch pickles a net's classes by name, also with `cloudpickle`, so a module defined in a script
+  can't come back from a Ray process. Test modules are in `tests/toy_nets.py` for that reason.
+- skorch 1.4.0 can't load what it saves with torch 2.16.
+- During a search, Ray replaces Python's `print`, and callbacks of skorch that hold the original can't
+  be pickled after that. rehone turns this off with `RAY_TQDM_PATCH_PRINT=0`.
+- A callback may load an earlier epoch when training ends, with its shorter history. So the length of a
+  net's history isn't always the epochs it trained.
+- A Ray cluster that has ended leaves its address in `ray_current_cluster`, and `ray.init()` then waits
+  for it.
+
 ## Open questions
 
-Possible improvements are in [backlog.md](backlog.md). When a change touches the
-`partial_fit` adapter or detection, try the multi-output item there.
-
-None is left from changes 1 to 4.
+Possible improvements are in [backlog.md](backlog.md). None is left from changes 1 to 5.
+Before the first release, consider the test with several machines there.

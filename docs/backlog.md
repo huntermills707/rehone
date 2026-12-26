@@ -18,22 +18,31 @@ staying small is a requirement.
 - **Do it when:** someone searches such models on data large enough for pruning
   to matter.
 
-## Prune `partial_fit` classifiers with several output columns
+## Prune other `partial_fit` classifiers with several output columns
 
-- **Today:** a plain `fit` and a warning. Ordinary multiclass, one column with
-  three or more classes, already trains in steps. So do regressors with several
-  columns, and XGBoost.
+- **Today:** `MLPClassifier` trains in steps, since `add-epoch-training`. The others get
+  a plain `fit` and a warning. Ordinary multiclass, one column with three or more
+  classes, trains in steps. So do regressors with several columns, and XGBoost.
 - **Why:** sklearn's classifiers disagree on what `classes` should be:
 
 | Model | `classes` it needs | In steps? |
 |---|---|---|
-| `MultiOutputClassifier` | A list with the labels of each column | Works |
-| `MLPClassifier`, 0/1 columns | The column indices, `np.arange(n_columns)` | Works |
+| `MultiOutputClassifier` | A list with the labels of each column | Yes, but sklearn's scorers then fail |
+| `MLPClassifier`, 0/1 columns | The column indices, `np.arange(n_columns)` | Built |
 | `OneVsRestClassifier`, 0/1 columns | None works: its `partial_fit` refuses them | No |
 
-- **Idea:** support the first two, which behave well, and keep the plain `fit` for
-  the rest. **Agreed:** try this when a later change touches the `partial_fit`
-  adapter or detection. Keep it only if it stays a few lines.
+- **Why not `MultiOutputClassifier`:** it sets `classes_` only in `fit`, so after
+  `partial_fit` sklearn's own scorers fail: `accuracy`, `f1_macro` and `roc_auc` did. It
+  would also need rules for the settings of its inner model.
+- **Do it when:** sklearn sets `classes_` in its `partial_fit`, and someone needs it.
+
+## Test a Ray cluster of several machines
+
+- **Today:** every test runs on one machine, some against a separate cluster there. Clusters
+  are Ray's job: rehone hands Ray a job, and connects to MLflow and storage.
+- **Idea:** run a search on a cluster of two machines, with the storage on S3 and a net whose
+  module is in a wheel.
+- **Do it when:** consider it before the first release.
 
 ## Compare rehone versions on a remote cluster
 

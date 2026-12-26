@@ -22,5 +22,5 @@
 ## 4. Integration
 
 - [ ] 4.1 Run the full suite on this computer: on 3.11 and 3.14 with the groups `integrations` and `nets` and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
-- [ ] 4.2 Count the new code without comments, docstrings and blank lines, and report it against the guess of 70
-- [ ] 4.3 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: change 5 built, the two-machine test as an idea to consider before the first release, several output columns done for `MLPClassifier`, with why `MultiOutputClassifier` was left out, and what a later change needs to know, with how to run the GPU tests. Verify that nothing left contradicts the specs
+- [x] 4.2 Count the new code without comments, docstrings and blank lines, and report it against the guess of 70
+- [x] 4.3 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: change 5 built, the two-machine test as an idea to consider before the first release, several output columns done for `MLPClassifier`, with why `MultiOutputClassifier` was left out, and what a later change needs to know, with how to run the GPU tests. Verify that nothing left contradicts the specs
