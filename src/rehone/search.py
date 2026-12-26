@@ -84,7 +84,8 @@ class _Search(BaseEstimator):
         ray_config = self.ray_config or _locations.RayConfig()
         mlflow_config = self.mlflow_config or _locations.MLflowConfig()
         server = _locations.tracking(mlflow_config)
-        seeds = self._seeds(server, space) if self.mode != "fresh" else []
+        seeds, earlier = ([], None) if self.mode == "fresh" else (
+            self._seeds(server, space))
         n_trials = len(seeds) if self.mode == "greedy" else self.n_trials
         address = _locations.connect(ray_config)
         # These import Ray, which `connect` prepares
@@ -135,7 +136,16 @@ class _Search(BaseEstimator):
         self.best_estimator_ = fitted
         self.cv_results_ = {**_results(trials), **self._columns(trials)}
         self.run_id_ = session.run_id
+        # For `challenger`
+        self._task = task
+        self._earlier = earlier
         return self
+
+    def __getstate__(self):
+        # A copy, as this can be the object's own `__dict__`
+        state = dict(super().__getstate__())
+        state.pop("_task", None)  # holds the training data
+        return state
 
     def _check_numbers(self):
         for name, least in self._least.items():
@@ -169,7 +179,8 @@ class _Search(BaseEstimator):
                              f"{self.n_trials}, which counts the reused configs")
 
     def _seeds(self, server, space):
-        """The configs to start from. Gives the warnings about them."""
+        """The configs to start from, and the first parent with its best one.
+        Gives the warnings about them."""
         from rehone._recording import model_type
 
         parents, messages = _seeds.read_parents(
@@ -180,7 +191,7 @@ class _Search(BaseEstimator):
             parents, space, self.estimator.get_params(), self.n_seeds)
         for message in messages:
             warnings.warn(message, stacklevel=3)
-        return seeds
+        return seeds, _seeds.first_best(parents)
 
     def _check_model(self, space, X, y, options):
         """Try one config without training. Returns its warnings' texts."""

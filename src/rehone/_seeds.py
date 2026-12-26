@@ -8,11 +8,13 @@ from typing import NamedTuple
 
 import numpy as np
 from scipy.stats import rankdata
+from sklearn.base import clone
 
 from rehone import _locations
 
 MODES = ("fresh", "warm", "greedy")
 _NOTHING = object()  # None can be a value
+_PASS_A_MODEL = "Pass a fitted model as incumbent instead"
 
 
 class Parent(NamedTuple):
@@ -20,6 +22,8 @@ class Parent(NamedTuple):
 
     run_id: str
     trials: list  # as in its trials.json
+    best: dict | None = None  # its `best_params_`, if its run holds them
+    model_type: str | None = None
 
 
 class Seed(NamedTuple):
@@ -79,25 +83,21 @@ def read_parents(run_ids, server, model_type):
 
     Returns them, and texts of warnings about them.
     """
-    from mlflow.exceptions import MlflowException
     from mlflow.tracking import MlflowClient
 
     from rehone import _recording
 
     client = MlflowClient(server.value)
-    parents, types = [], []
+    parents = []
     for run_id in run_ids:
         def mistake(problem):
             return ValueError(f"The parent {run_id!r} {problem}. MLflow server: "
                               f"{server}")
 
-        try:
-            tags = client.get_run(run_id).data.tags
-        except MlflowException as error:
-            if error.error_code not in ("RESOURCE_DOES_NOT_EXIST",
-                                        "INVALID_PARAMETER_VALUE"):
-                raise
-            raise mistake("does not exist") from None
+        run = find_run(client, run_id)
+        if run is None:
+            raise mistake("does not exist")
+        tags = run.data.tags
         if "rehone.session" not in tags:
             raise mistake("is not a rehone session")
         content = _recording.read_trials(client, run_id)
@@ -106,14 +106,38 @@ def read_parents(run_ids, server, model_type):
         if content.get("format") != _recording.FORMAT:
             raise mistake("has a trials.json in the unknown format "
                           f"{content.get('format')!r}")
-        parents.append(Parent(run_id, content["trials"]))
-        types.append(tags.get("rehone.model_type"))
-    others = dict.fromkeys(t for t in types if t != model_type)
+        parents.append(Parent(run_id, content["trials"],
+                              _read_config(run.data.params.get("best_params")),
+                              tags.get("rehone.model_type")))
+    others = dict.fromkeys(p.model_type for p in parents
+                           if p.model_type != model_type)
     if not others:
         return parents, []
     return parents, [f"The parents searched another type of model: "
                      f"{'; '.join(map(str, others))}. The estimator is "
                      f"{model_type}"]
+
+
+def find_run(client, run_id):
+    """A run, or None if the server doesn't have it."""
+    from mlflow.exceptions import MlflowException
+
+    try:
+        return client.get_run(run_id)
+    except MlflowException as error:
+        if error.error_code not in ("RESOURCE_DOES_NOT_EXIST",
+                                    "INVALID_PARAMETER_VALUE"):
+            raise
+        return None
+
+
+def _read_config(text):
+    """A recorded config, or None if there is none or MLflow cut it off."""
+    try:
+        config = json.loads(text or "")
+    except ValueError:
+        return None
+    return config if isinstance(config, dict) else None
 
 
 def choose(parents, space, own_values, n_seeds):
@@ -172,6 +196,66 @@ def choose(parents, space, own_values, n_seeds):
     return list(seeds.values()), messages
 
 
+def first_best(parents):
+    """The first parent with a completed trial, with its best config filled in
+    and without its trials. None if there is no such parent."""
+    for parent in parents:
+        best = parent.best
+        completed = [t for t in parent.trials if t["outcome"] == "completed"]
+        if best is None and completed:
+            best = max(completed, key=lambda trial: trial["score"])["config"]
+        if best is not None:
+            return parent._replace(trials=[], best=best)
+    return None
+
+
+def restore(parent, space, estimator, model_type):
+    """The best config of a parent, for `set_params` of the estimator.
+
+    Unlike in `choose`, values may lie outside the space: this stands for the
+    model that session gave.
+    """
+    if parent.model_type != model_type:
+        raise ValueError(
+            f"The parent {parent.run_id!r} searched another type of model: "
+            f"{parent.model_type}. The estimator is {model_type}. "
+            f"{_PASS_A_MODEL}")
+    own_values = estimator.get_params()
+    config = {}
+    for name, value in parent.best.items():
+        if isinstance(value, (list, dict)):  # may have been a tuple
+            form = json_form(value, exact=True)
+            known = [*getattr(space.get(name), "choices", ()),
+                     own_values.get(name)]
+            value = next((v for v in known
+                          if json_form(v, exact=True) == form), _NOTHING)
+        if value is _NOTHING:
+            raise ValueError(
+                f"The parent {parent.run_id!r} had {name!r} as {form}, which is "
+                "neither in the search space nor set on the estimator. JSON may "
+                f"have changed its type. {_PASS_A_MODEL}")
+        config[name] = value
+    try:
+        clone(estimator).set_params(**config)
+    # sklearn gives the others for a parameter of a stage that isn't there
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError(
+            f"The estimator doesn't accept the best config of the parent "
+            f"{parent.run_id!r}, {config}: {error}. {_PASS_A_MODEL}") from error
+    return config
+
+
+def same_config(one, other, estimator):
+    """Whether both set the same values on the estimator."""
+    own_values = estimator.get_params()
+
+    def form(config, name):
+        value = config.get(name, own_values.get(name, _NOTHING))
+        return json_form(value, exact=True)
+
+    return all(form(one, name) == form(other, name) for name in one | other)
+
+
 def _fit(config, space, own_values):
     """One config in the current space, or None and why, by parameter."""
     if not config.keys() & space.keys():
@@ -224,15 +308,17 @@ def _changed(config, space, own_values):
             and json_form(own_values.get(name, _NOTHING)) != json_form(value)]
 
 
-def json_form(value):
+def json_form(value, exact=False):
     """A text that is the same for equal values, also after a round trip
-    through a JSON file. None for what JSON can't hold."""
+    through a JSON file. None for what JSON can't hold. ``exact`` keeps 1 and
+    1.0 apart, which some models do."""
     try:
         text = json.dumps(value, default=lambda v: v.item())  # NumPy numbers
     except (AttributeError, TypeError, ValueError):
         return None
     # Read back first, as keys become texts and then sort differently
-    return json.dumps(json.loads(text, parse_float=_number), sort_keys=True)
+    return json.dumps(json.loads(
+        text, parse_float=None if exact else _number), sort_keys=True)
 
 
 def _number(text):

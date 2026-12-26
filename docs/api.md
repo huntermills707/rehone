@@ -52,7 +52,8 @@ HoldoutSearch(
 ```
 
 - **Methods:** `fit(X, y, groups=None)`, and from `add-challenger`,
-  `challenger(X_test, y_test, incumbent=None)`.
+  `challenger(X_test, y_test, incumbent=None, min_gain=0.0)`: see
+  [Comparing with an incumbent](#comparing-with-an-incumbent).
 - **After `fit`:** `best_params_`, `best_score_`, `best_estimator_`,
   `cv_results_`, `run_id_`. There is no `search.predict`; use `best_estimator_`.
 - **`cv_results_`** has one entry per trial: `params`, `mean_test_score` and
@@ -68,11 +69,6 @@ HoldoutSearch(
   `n_seeds`, and ignores `n_trials`.
 - **`max_iter`** does not apply to a model that gets a plain `fit`. With pruning
   off, that includes models detected through `partial_fit`.
-
-`challenger` returns a result with `estimator`, `config`, `score`,
-`incumbent_score`, `is_better` and `parent_run_id`. Without `incumbent`, it
-compares against the best earlier config, refitted on the same data. It never
-writes to a model registry.
 
 ### Starting from earlier sessions
 
@@ -234,6 +230,94 @@ What it shares with `HoldoutSearch` means the same there. What differs:
   has no `random_state`.
 - Index arrays, `groups` and your own class work as under
   [Validation and groups](#validation-and-groups).
+
+## Comparing with an incumbent
+
+```python
+search.challenger(X_test, y_test, incumbent=None, min_gain=0.0)
+```
+
+Is the new model any better than the one it would replace? `best_score_` can't tell: it
+comes from the rows that chose the config, and scores of earlier sessions come from other
+data. Both searches therefore score `best_estimator_` and an **incumbent** on the same test
+rows, with the search's `scoring`. This only informs: rehone promotes and deploys nothing,
+and never writes to a model registry.
+
+| `incumbent` | What `best_estimator_` is compared with |
+|---|---|
+| Left out | The best config of the parent listed first, trained again on the data passed to `fit` |
+| A fitted model | That model as it is, such as the one in production. Nothing is trained |
+
+The result has these fields:
+
+| Field | Meaning |
+|---|---|
+| `estimator`, `config`, `score` | `best_estimator_`, `best_params_`, and the score on the test rows |
+| `incumbent`, `incumbent_score` | The model it was compared with, and its score |
+| `gain` | `score` less `incumbent_score`: positive if the new model scored higher |
+| `is_better` | Whether the gain is larger than `min_gain` |
+| `parent_run_id` | The session the incumbent's config came from. None if you passed a model |
+
+**Test rows**
+
+- **Use rows that neither model has seen.** `best_estimator_` trains on all rows passed to
+  `fit`, including the validation rows, so hold the test rows back from `fit`. A production
+  model trained on some of the test rows has an unfair advantage too. rehone can't check
+  either.
+- **Many comparisons on the same test rows** make the winner look too good.
+
+**How much a gain means.** One random forest config, trained with 16 different seeds on 600
+rows and scored by accuracy, against itself:
+
+| Test rows | Called better, though the config is the same | 95% of the gains are below |
+|---|---|---|
+| 100 | 36% | 0.030 |
+| 200 | 41% | 0.020 |
+| 1000 | 45% | 0.009 |
+| 5000 | 51% | 0.005 |
+
+So with `min_gain=0`, `is_better` alone says little. Look at `gain`, or set `min_gain`, in the
+units of the scorer, to what is worth a change. A model without a `random_state` adds such
+noise to both sides.
+
+**The earlier config**
+
+- **List the session whose config is in use first.** The incumbent is the best config of the
+  first parent, its `best_params_`, whether or not you deployed it. If the last comparison was
+  won, that session is `search.run_id_`, else the result's `parent_run_id`. `find_sessions`
+  gives the newest first, which may have lost its comparison.
+- If the first parent has no completed trial, the next one that has any is used. A parent that
+  was interrupted gives the best config it had completed.
+- **It is trained like `best_estimator_`:** on all rows passed to `fit`, on Ray, with the same
+  resources. So this compares two configs on equal terms, not a new model with an old one. If
+  the estimator, `max_iter` or the class of the search has changed since, the incumbent isn't
+  quite last month's model: pass that model itself.
+- **It keeps its own values,** also outside the current space or no longer searched. A
+  parameter it lacks takes the estimator's own value.
+- **The same config** as `best_params_` isn't trained again: `incumbent` is then
+  `best_estimator_`, the gain 0 and `is_better` false.
+- **`incumbent` in the result** is what to deploy if the new model is no better: the earlier
+  config, trained on today's data. Pass it back as `incumbent=` to compare on other rows
+  without training again.
+- **Errors that ask for a model instead:** a fresh search, which has no parents; a parent that
+  searched another type of model; a parameter the estimator doesn't accept; and a tuple, list
+  or dict that is neither in the space nor set on the estimator, as the trials file doesn't keep
+  its exact type.
+
+**What else to know**
+
+- **Without `scoring`,** each model's own `score` is used. To compare with another kind of
+  model, set `scoring`, or one side may be an accuracy and the other an R².
+- **The search keeps the data passed to `fit`,** as a reference, not a copy. Don't change it in
+  place before the comparison. `del search` frees it.
+- **A pickle of the search leaves the data out,** apart from what `best_estimator_` itself
+  stores. A restored search can still compare with a model you pass, but can't train the earlier
+  config.
+- **The comparison is recorded** in the search's MLflow run: the metrics `challenger_score`,
+  `incumbent_score` and `challenger_gain`, and the tags `rehone.incumbent` (the parent's run ID,
+  or the type of the model you passed), `rehone.min_gain` and `rehone.is_better`. A later
+  comparison replaces them.
+- Both models are scored in the process that calls `challenger`, not on Ray.
 
 ## Where things run and are stored
 
@@ -397,6 +481,19 @@ warm = HoldoutSearch(pipeline, space, mode="warm", parents=parents,
 
 greedy = HoldoutSearch(pipeline, space, mode="greedy", parents=parents,
                        n_seeds=3, **where).fit(X_new, y_new)
+```
+
+**Compare with last month's config** (not built yet)
+
+```python
+result = greedy.challenger(X_test, y_test, min_gain=0.005)
+if result.is_better:
+    deploy(result.estimator)          # your code
+    in_use = greedy.run_id_
+else:
+    deploy(result.incumbent)          # the earlier config, on today's data
+    in_use = result.parent_run_id
+# Keep `in_use`, and list it first next month: parents=[in_use, ...]
 ```
 
 **Compare with production** (not built yet)
