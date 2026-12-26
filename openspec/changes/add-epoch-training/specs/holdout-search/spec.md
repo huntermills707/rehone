@@ -1,0 +1,42 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Resources
+Each trial SHALL reserve `resources_per_trial`, by default 1 CPU, and at most
+`max_concurrent_trials` SHALL run at once. Where a model's `n_jobs` is unset, it
+SHALL use the reserved CPUs. A value set by the user is kept. A model uses a reserved GPU only if the
+user has set it up to, such as with `device="cuda"`.
+
+#### Scenario: LightGBM without n_jobs
+- **WHEN** trials reserve 2 CPUs and the LightGBM model has no `n_jobs`
+- **THEN** each trial trains with 2 threads, not one per core of the machine
+- **AND** `best_estimator_` has `n_jobs` unset again
+
+#### Scenario: Less than one CPU
+- **WHEN** `resources_per_trial` has no `cpu`, or a fraction of one
+- **THEN** an unset `n_jobs` becomes 1
+
+#### Scenario: Search from another thread
+- **WHEN** Ray is already running and `fit` is called outside the main thread
+- **THEN** the search works and returns its result
+
+#### Scenario: Several searches in one process
+- **WHEN** several searches run one after another
+- **THEN** the data of a finished search no longer takes up Ray's memory
+
+#### Scenario: Request no machine can meet
+- **WHEN** a trial asks for more CPUs or GPUs than any machine in the cluster has
+- **THEN** an error says so, instead of waiting forever
+
+#### Scenario: One GPU per trial
+- **WHEN** a model with `device="cuda"` is searched with `resources_per_trial={"gpu": 1}` on a machine with two GPUs, two trials at once
+- **THEN** each trial trains on a GPU of its own, and so do the final fit and an incumbent that `challenger` trains
+
+#### Scenario: Trials that share a GPU
+- **WHEN** two trials at once reserve half a GPU each, on a machine with one
+- **THEN** both train on it at the same time
+
+#### Scenario: Caller without a GPU
+- **WHEN** the trials ran on a GPU, and the process that called `fit` has none
+- **THEN** `best_estimator_` predicts there

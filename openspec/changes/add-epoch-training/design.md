@@ -1,0 +1,149 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation and the specs for behaviour. `_steps.detect` picks an adapter, an
+object with `full_length(model)` and `fit_to(model, previous, done, step, X, y)`. `train_steps` calls
+it once per checkpoint.
+
+Checked with prototypes, on skorch 1.4.0:
+
+| Finding | Consequence |
+|---|---|
+| Three chunks through `partial_fit` match one `fit`, except with `ReduceLROnPlateau` (predicted probabilities up to 0.042 apart). `partial_fit` tells the callbacks that training begins, and that schedule then forgets its history | Don't use `partial_fit` (D1) |
+| Three chunks through `fit_loop(X, y, epochs=n)`, with one `on_train_begin` before them, match with every schedule tried: step, cosine, one-cycle and plateau. Also with a module that is already an instance, and with `warm_start` | Use that (D1) |
+| Without `on_train_end` after the last chunk, a net that goes back to its best epoch (`Checkpoint(load_best=True)`) is another model: 0.87 apart. With it, the same | Tell the callbacks at full length (D1) |
+| Scoring between chunks uses up torch's random numbers, so with shuffling or dropout the model differs from one `fit` (0.03 to 0.05 apart). Without scoring in between, it matches | Not a fault: other random draws. Documented |
+| `EarlyStopping` stops by raising `KeyboardInterrupt`, which `partial_fit` catches and `fit_loop` doesn't | Refuse it (D2) |
+| `get_params` of an unfitted net shows its callbacks only as the list that was passed | Look for `EarlyStopping` in that list (D2) |
+| skorch pickles a fitted net's weights with plain `pickle`. A module class defined in the script or notebook then fails in the final fit, after the whole search | Try it before the first trial (D3) |
+| With torch 2.16.0 (December 2026), no fitted net of skorch 1.4.0 can be unpickled, with or without rehone. `torch_load_kwargs={"weights_only": False}` helps. torch 2.15, 2.12 and 2.9 work | The same check finds it (D3). The tests use torch below 2.16 |
+| Under Ray, torch uses as many threads as the trial has CPUs | Nothing to do |
+| `MLPClassifier.partial_fit` takes the column numbers as `classes`, `MultiOutputClassifier` a list with the labels of each column | D4 |
+
+On a machine with two GPUs, with a Ray cluster of its own and a calling process that sees no GPU:
+
+| Finding | Consequence |
+|---|---|
+| Trials that reserve a GPU see only that one | Nothing to build |
+| `best_estimator_` comes back on the CPU and predicts. skorch and XGBoost say so in warnings of their own | Nothing to build |
+| The final fit runs on a GPU, and so does another one started later from the same search, as `challenger` does | Nothing to build |
+| With `device="cuda"` but no GPU reserved, a trial sees all GPUs and uses the first, so all trials share it | Documented: rehone doesn't know a library's device parameter |
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- About 70 new lines, without comments, docstrings and blank lines (a guess and a loose guide).
+- A net trained in chunks is the net that its own `fit` gives, apart from random draws.
+
+**Non-Goals:**
+
+- Supporting every callback. One that needs to know the total number of epochs from the net sees
+  the net's own `max_epochs`, also when `max_iter` is lower.
+
+## Decisions
+
+### D1. An adapter for skorch
+
+`Epochs`, in `_skorch.py`, next to `_lightgbm.py`. It imports nothing from skorch.
+
+- `detect` chooses it for a model with a `fit_loop` method and a `max_epochs` parameter, before it
+  looks at `partial_fit`.
+- `full_length` is `max_epochs`.
+- `fit_to` initializes a clone on the first call and notifies `on_train_begin`. Every call runs
+  `fit_loop` for the missing epochs and sets `max_epochs` to the number trained so far, so that a
+  clone of the result trains as long, as for the other libraries.
+- The last call must notify `on_train_end`, but an adapter isn't told which one is the last.
+  `_train_in_steps` calls `adapter.finish(fitted, X, y)` after the last chunk, if the adapter has such
+  a method. Only `Epochs` does, and it isn't documented for users' own adapters.
+
+With pruning off, a net trains through the adapter too, in one chunk, so `max_iter` caps it either
+way. That is the rule for models whose training can continue, and `partial_fit` is the exception.
+
+*Alternative:* an adapter in the docs for users to copy, as for CatBoost. Rejected by the user:
+nets would silently not be pruned.
+
+*Alternative:* use `partial_fit` and refuse `ReduceLROnPlateau`, as the reference does. It is more code
+and does less.
+
+### D2. What is said about a net before training
+
+- **`EarlyStopping`** in the list of callbacks, as a callback, a named pair or a class: an error, by
+  class name through the inheritance chain. `refuse_early_stopping` asks the adapter for it.
+- **`train_split`** that is skorch's `ValidSplit`, by class name: a `StepTrainingWarning` that the net
+  holds rows back, and that `train_split=None` uses all. Other values are the user's own: `predefined_split`, for one, holds nothing back. `HoldoutSearch` gets the warning from
+  `train_steps`. `CVSearch` doesn't call that, so `_check_model` gives it.
+
+### D3. Sending a net between processes
+
+For a net, `fit` runs one more Ray task before it creates the MLflow run: it initializes the net with
+the config that `_check_model` tries, and returns it pickled as the final fit does. The calling
+process unpickles it. If either side fails, an error gives the cause and says what helps: classes in a
+file that can be imported, and the parameter for torch 2.16.
+
+`refit` already starts such a task. What the two share, the resources and the unpickling, becomes one
+function that takes what to run. The task uses the resources of a trial, as a net on `cuda` can't be
+initialized without a GPU. It takes 1 to 2 seconds (a guess), for nets only.
+
+*Alternative:* check in every trial. That gives the error as "all trials failed", after a session has
+been recorded, and it misses what only the calling process can't load.
+
+*Alternative:* put the classes into the worker's `__main__` module, so that notebooks work. That
+reaches into Ray's process, and covers only classes that are found by name in the parameters.
+
+*Alternative:* do this for every model. Others are pickled by Ray's `cloudpickle`, which takes classes
+from a script.
+
+### D4. Several output columns
+
+`PartialFit` works out `classes` in a function that returns None if it doesn't know how:
+
+- one column: the labels, as now;
+- several columns and an `MLPClassifier`: `np.arange(n_columns)`;
+- several columns and a `MultiOutputClassifier`: a list with the labels of each column;
+- otherwise None, and `detect` leaves the model with its plain `fit`, as now.
+
+Both are looked up with `isinstance`, as rehone depends on sklearn anyway. `MultiOutputClassifier` has
+the `class_weight` and `early_stopping` of its inner model under longer names. `"balanced"` there gives a
+plain `fit` too, and early stopping the error it gives on the model itself.
+
+### D5. Tests
+
+- `tests/test_nets.py` needs skorch and is skipped without it. Its module classes are in
+  `tests/toy_nets.py`, as they must be importable.
+- `tests/test_gpu.py` is skipped where torch sees no GPU, and its test with two GPUs where there is one.
+  It uses the fixture for a separate Ray cluster, and a process that sees no GPU as the caller.
+- The group `nets` holds `skorch` and `torch<2.16`, from PyTorch's index of CPU builds. Apart from
+  `integrations`, since it takes about 1 GB. The machine with GPUs gets a CUDA build instead.
+- Where to run the GPU tests is not in the repository.
+
+### Left out of the reference implementation
+
+| Template | Why it is left out |
+|---|---|
+| A subclass of the net for users to copy | The adapter works on the net itself |
+| An error for `ReduceLROnPlateau` | It works here |
+| Placing models on the reserved GPU, and back on the CPU | Decided earlier: a model places itself. skorch and XGBoost fall back to the CPU by themselves |
+| Setting `CUDA_VISIBLE_DEVICES` per trial | Ray does it for trials that reserve a GPU |
+| Refusing GPU settings without a reservation, and recording where a model trained | It needs a list of every library's parameters |
+| Rules for fractions of a GPU | Ray has its own |
+| Its own patience per epoch | Pruning compares trials instead |
+| Keras | No request for it |
+
+## Risks / Trade-offs
+
+- **A net of 10 epochs, skorch's default, is never pruned,** as `grace_period` is 10 too → The docs say
+  to set it for nets, with an example.
+- **An unseeded net** starts from other weights in every trial and in the final fit, so the same config
+  scores differently → Documented: call `torch.manual_seed` in the module's `__init__`.
+- **`check_steps` on an unseeded net** reports that the predictions don't match → The same sentence.
+- **Another module class with the same parameter names counts as the same type of model,** since the
+  estimator is a `NeuralNetClassifier` either way. Parents then give no warning, and `challenger` trains
+  their config → Documented: name parents of the same network only, or subclass the net.
+- **`fit_loop` and `notify` could change in skorch.** Both are public and documented there → The tests
+  compare chunks with one `fit`.
+- **A search over nets that used `EarlyStopping` now fails** → The error says to turn it off or use
+  `CVSearch`. rehone has no release yet.
+- **The tests with a GPU run by hand** → The tasks name them, and the brief says to run them before a
+  release.

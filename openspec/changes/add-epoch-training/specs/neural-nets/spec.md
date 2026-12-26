@@ -1,0 +1,88 @@
+# Spec Delta
+
+## Purpose
+
+Lets both searches tune neural nets written for skorch, stops poor ones early, and finds
+the mistakes that would otherwise only show after a long search.
+
+## ADDED Requirements
+
+### Requirement: Nets train epoch by epoch
+`HoldoutSearch` SHALL recognise a skorch net without importing skorch, also as the last stage of a
+pipeline, and train it in steps of one epoch. Its own length is `max_epochs`. An adapter passed as
+`steps` still wins.
+
+#### Scenario: Poor net
+- **WHEN** a search over nets of 30 epochs has pruning on and `grace_period=3`
+- **THEN** some trials are pruned after 3 or 9 epochs, and the completed ones trained 30
+
+#### Scenario: Longer than max_iter
+- **WHEN** a net of 50 epochs is searched with `max_iter=20`, with pruning on or off
+- **THEN** its full length is 20 epochs, with the same warning as for other models
+- **AND** a clone of `best_estimator_` has `max_epochs=20`
+
+#### Scenario: skorch not installed
+- **WHEN** skorch isn't installed
+- **THEN** the package imports, and searches over other models work
+
+### Requirement: Same net as one fit
+A net trained in chunks SHALL be the net that its own `fit` gives from the same random numbers, if
+nothing else draws any in between. That includes what its callbacks do during and after training.
+
+#### Scenario: Learning-rate schedule
+- **WHEN** a net with a schedule that counts epochs, or one that waits for a plateau, is trained in three chunks
+- **THEN** its predictions match one `fit`
+
+#### Scenario: Callback that restores the best epoch
+- **WHEN** a net has a callback that loads the weights of its best epoch when training ends
+- **THEN** the net at full length has them, as after one `fit`
+
+### Requirement: Early stopping of a net
+Where rehone trains a net epoch by epoch, skorch's `EarlyStopping` among its callbacks SHALL be an
+error before training, as for other models. `CVSearch`, which calls the net's own `fit`, SHALL keep it.
+
+#### Scenario: Holdout search
+- **WHEN** a net with `callbacks=[EarlyStopping()]`, or with that callback under a name of its own, is searched with `HoldoutSearch`
+- **THEN** an error names `EarlyStopping`, before Ray starts
+
+#### Scenario: Cross-validated search
+- **WHEN** the same net is searched with `CVSearch`
+- **THEN** every fold uses it, without an error
+
+### Requirement: Rows a net holds back
+If a net holds back part of its training rows for its own validation, as skorch does by default, both
+searches SHALL train it as configured and warn once that `best_estimator_` won't train on all rows, and
+that `train_split=None` changes that.
+
+#### Scenario: Default net
+- **WHEN** a net with skorch's default `train_split` is searched
+- **THEN** one `StepTrainingWarning` names `train_split`
+
+#### Scenario: Nothing held back
+- **WHEN** `train_split` is None, or a split with validation data of the user's own
+- **THEN** no such warning is given
+
+### Requirement: Nets that can't be sent back
+Trained nets come back from Ray's processes. If a net can't be sent, both searches SHALL raise an error
+before the first trial and before anything is recorded. It SHALL give the cause, and say that a
+net's classes must be in a file that can be imported.
+
+#### Scenario: Module defined in the script
+- **WHEN** the net's module class is defined in the script or notebook that calls `fit`
+- **THEN** the error comes before any trial
+
+#### Scenario: Module in a file
+- **WHEN** the module class is imported from a file next to the script
+- **THEN** the search works, and `best_estimator_` and the search can be pickled
+
+#### Scenario: Versions that don't fit together
+- **WHEN** the installed torch refuses to load what skorch has saved
+- **THEN** the error comes before any trial, and names the parameter `torch_load_kwargs`
+
+### Requirement: Comparing nets
+`challenger` SHALL work for nets as for other models, and train the incumbent epoch by epoch like
+`best_estimator_`.
+
+#### Scenario: Net against its parent's config
+- **WHEN** a greedy search over nets is compared with its first parent's best config
+- **THEN** the incumbent has trained as many epochs as `best_estimator_`
