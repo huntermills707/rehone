@@ -87,17 +87,24 @@ def test_interrupt(moment, status, trials, store, ray_folder, tmp_path):
 TWICE = """
 import os, signal, sys, threading, time
 import numpy as np
+from pathlib import Path
 from optuna.distributions import FloatDistribution
 from rehone import HoldoutSearch, RayConfig
 from toys import SCRIPTED, Scripted
 import ray
+
+started = Path.cwd() / "started"  # the trial that takes long
 
 ray.init("local", num_cpus=2, include_dashboard=False)
 
 class Slow(Scripted):
     def fit(self, X, y, previous=None):
         # One of the two ends early, but not before the other has started
-        time.sleep(self.wait if self.final > 0.6 else min(self.wait, 2))
+        if self.wait and self.final > 0.6:
+            started.touch()
+            time.sleep(self.wait)
+        while self.wait and not started.exists():
+            time.sleep(0.1)
         return Scripted(self.final).fit(X, y, previous)
 
 recording_failed = threading.Event()
@@ -114,7 +121,10 @@ def search(wait):
                          ).fit(np.zeros((50, 2)), np.zeros(50))
 
 def press_twice():
-    recording_failed.wait(6)  # or until the trials run
+    while not started.exists():
+        time.sleep(0.1)
+    if sys.argv[1] == "mlflow error":
+        recording_failed.wait()
     # Python merges two signals that arrive while Ray blocks, for up to 1 s
     for wait in (1, 1.5):
         time.sleep(wait)

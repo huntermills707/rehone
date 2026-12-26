@@ -16,7 +16,7 @@
 
 ## 3. GPUs
 
-- [ ] 3.1 Add `tests/test_gpu.py` for every GPU scenario in the specs, with a net and with XGBoost, and the example with a GPU in `docs/api.md`. The tests' models note which GPU they trained on. Verify that all of it is skipped without a GPU
+- [x] 3.1 Add `tests/test_gpu.py` for every GPU scenario in the specs, with a net and with XGBoost, and the example with a GPU in `docs/api.md`. The tests' models note which GPU they trained on. Verify that all of it is skipped without a GPU
 - [ ] 3.2 Run `tests/test_gpu.py` and the whole suite on the machine with two GPUs. Verify that all pass and that none of the GPU tests was skipped. Remove afterwards what the runs left there
 
 ## 4. Integration
