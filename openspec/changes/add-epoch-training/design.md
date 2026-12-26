@@ -15,14 +15,16 @@ Checked with prototypes, on skorch 1.4.0:
 | Without `on_train_end` after the last chunk, a net that goes back to its best epoch (`Checkpoint(load_best=True)`) is another model: 0.87 apart. With it, the same | Tell the callbacks at full length (D1) |
 | `fit_loop` asks `train_split` for its rows every time. An unseeded `ValidSplit(0.2)` gives others in every chunk, so a net later trains on rows it was validated on (0.079 apart). skorch's default split isn't random | Documented: give such a split a whole number as `random_state` |
 | A callback may read `max_epochs`, such as a schedule that ends with it. If that is set to the epochs trained so far, the net differs from one `fit` (0.30 apart) | Put the net's own value back during a chunk (D1) |
-| `MultiOutputClassifier(net)` has `partial_fit` but no `fit_loop`, and its `max_epochs` is called `estimator__max_epochs`. Three passes trained 36 epochs instead of 3 | Look at the last part of every name (D4) |
+| A net inside `OneVsRestClassifier` or `MultiOutputRegressor` has its `max_epochs` under the name `estimator__max_epochs`, so rehone uses the wrapper's `partial_fit`: `max_epochs` epochs per pass | Look at the last part of every name (D4) |
 | Scoring between chunks uses up torch's random numbers, so with shuffling or dropout the model differs from one `fit` (0.03 to 0.05 apart). Without scoring in between, it matches | Not a fault: other random draws. Documented |
 | A callback stops a net by raising `KeyboardInterrupt`, as `EarlyStopping` does. `partial_fit` catches it, and `fit_loop` doesn't | Refuse `EarlyStopping`, and turn the interrupt into an error that says so (D2) |
 | `get_params` of an unfitted net shows its callbacks only as the list that was passed. `callbacks__<name>=None` turns one off, and leaves it in the list | Look in that list, and skip those turned off (D2) |
 | skorch pickles a net's weights with plain `pickle`, which finds classes by name. In a Ray process, `__main__` is Ray's own script, so a module class defined in the user's script or notebook isn't there: a search failed in the final fit, after all trials, with `Can't pickle <class '__main__.M'>`. A round trip within one process doesn't show this | Try it in a Ray process before the first trial (D3) |
 | With torch 2.16.0 (December 2026), no fitted net of skorch 1.4.0 can be unpickled, with or without rehone. `torch_load_kwargs={"weights_only": False}` helps. torch 2.15, 2.12 and 2.9 work | The same check finds it (D3). The tests use torch below 2.16 |
 | Under Ray, torch uses as many threads as the trial has CPUs | Nothing to do |
-| `MLPClassifier.partial_fit` takes the column numbers as `classes`, `MultiOutputClassifier` a list with the labels of each column | D4 |
+| `MLPClassifier.partial_fit` takes the column numbers as `classes`, and sklearn's scorers work after it | D4 |
+| A subclass may have a `fit` of its own, which `fit_loop` skips: one that casts `X` failed, and one that scales it would train on the wrong data without an error. skorch's own `ExactGPRegressor` has one too | Only nets with skorch's standard `fit` train in steps (D1) |
+| Two nets with the same absolute `dirname` in `Checkpoint` load each other's weights | Documented: leave out `dirname`, as Ray gives every trial a folder of its own. A test confirms that |
 
 On a machine with two GPUs, with a Ray cluster of its own and a calling process that sees no GPU:
 
@@ -51,8 +53,10 @@ On a machine with two GPUs, with a Ray cluster of its own and a calling process 
 
 `Epochs`, in `_skorch.py`, next to `_lightgbm.py`. It imports nothing from skorch.
 
-- `detect` chooses it for a model with a `fit_loop` method and a `max_epochs` parameter, before it
-  looks at `partial_fit`.
+- A net is a model with a `fit_loop` method and a `max_epochs` parameter. `detect` chooses `Epochs` for
+  it, before it looks at `partial_fit`, if its `fit`, `partial_fit` and `fit_loop` are skorch's standard ones: their
+  `__module__` is `skorch.net`, `skorch.classifier` or `skorch.regressor`. A net with others keeps its
+  plain `fit`, with the usual warning that it can't be pruned. D2's warning and D3 apply to it too.
 - `full_length` is `max_epochs`.
 - `fit_to` initializes a clone on the first call and notifies `on_train_begin`. Every call runs
   `fit_loop` for the missing epochs with the net's own `max_epochs`, and then sets that to the number
@@ -79,8 +83,11 @@ and does less.
   training. `fit_to` turns its `KeyboardInterrupt` into a `RuntimeError`, which says that a callback
   stopped the net and that pruning and `max_iter` control its length. The trial fails with that.
 - **`train_split`** that is skorch's `ValidSplit`, by class name: a `StepTrainingWarning` that the net
-  holds rows back, and that `train_split=None` uses all. Other values are the user's own: `predefined_split`, for one, holds nothing back. `HoldoutSearch` gets the warning from
-  `train_steps`. `CVSearch` doesn't call that, so `_check_model` gives it.
+  holds rows back, and that `train_split=None` uses all. Other values are the user's own:
+  `predefined_split`, for one, holds nothing back. One function gives the message for a model.
+  `_check_model` calls it before the search, and `run_trial` for every config, as a space may search over
+  `train_split`. A trial of `CVSearch` then reports it where it reports an empty list today. Each text is
+  given once per search, as now.
 
 ### D3. Sending a net between processes
 
@@ -92,7 +99,11 @@ says what helps: classes in a file that can be imported, and the parameter for t
 If the net can't be initialized with that config, the task returns nothing and the search goes on: the
 lowest values of a space may not fit together, and trials report such errors one by one. One config is
 enough, since what fails depends on the classes and versions. A space that searches over
-`torch_load_kwargs` or over classes can still fail in the final fit.
+`torch_load_kwargs` or over classes can still fail in the final fit, and so can a net inside a
+wrapper such as `OneVsRestClassifier`: only a net itself or the last stage of a pipeline is tried.
+
+`Task` gets a clone of the estimator. A net the user has already fitted would otherwise carry its
+weights to the workers, and fail there with an unexplained error before this check.
 
 `refit` already starts such a task. What the two share, the resources and the unpickling, becomes one
 function that takes what to run. The task uses the resources of a trial, as a net on `cuda` can't be
@@ -107,22 +118,18 @@ reaches into Ray's process, and covers only classes that are found by name in th
 *Alternative:* do this for every model. Others are pickled by Ray's `cloudpickle`, which takes classes
 from a script.
 
-### D4. Several output columns
+### D4. Several output columns, and nets inside other models
 
-`PartialFit` works out `classes` in a function that returns None if it doesn't know how:
+`PartialFit` works out `classes`: the labels for one column, as now, and `np.arange(n_columns)` for an
+`MLPClassifier` with several. Other classifiers with several columns keep their plain `fit`.
 
-- one column: the labels, as now;
-- several columns and an `MLPClassifier`: `np.arange(n_columns)`;
-- several columns and a `MultiOutputClassifier`: a list with the labels of each column;
-- otherwise None, and `detect` leaves the model with its plain `fit`, as now.
-
-Both are looked up with `isinstance`, as rehone depends on sklearn anyway. `MultiOutputClassifier` has
-the `class_weight` and `early_stopping` of its inner model under longer names. `"balanced"` there gives a
-plain `fit` too, and early stopping the error it gives on the model itself.
+`MultiOutputClassifier`, which the backlog names too, is left out. It sets `classes_` only in `fit`, so
+after `partial_fit` sklearn's own scorers fail (`accuracy`, `f1_macro` and `roc_auc` did), and it needs
+rules for the settings of its inner model.
 
 `detect` compares the last part of a parameter's name with `max_epochs`, not the whole name. A net
-inside `MultiOutputClassifier`, `MultiOutputRegressor` or `OneVsRestClassifier` then gets a plain `fit`.
-Today the last two are overtrained: `max_epochs` epochs for every pass.
+inside `MultiOutputRegressor` or `OneVsRestClassifier` then gets a plain `fit`. Today it is overtrained:
+`max_epochs` epochs for every pass.
 
 ### D5. Tests
 

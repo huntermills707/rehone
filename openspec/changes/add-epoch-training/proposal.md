@@ -15,7 +15,7 @@ models, have never been tried with rehone.
   configured, with one warning.
 - A net that couldn't be sent back from Ray after the search, tried with one config, is an error
   before the first trial.
-- `MLPClassifier` with several output columns, and `MultiOutputClassifier`, train in steps.
+- `MLPClassifier` trains in steps with several output columns too.
 - Tests that need a GPU, which run by hand on a machine that has one, and are skipped elsewhere.
 
 ### Decisions made for this change
@@ -27,12 +27,13 @@ models, have never been tried with rehone.
 | Where do the tests run? | **Each test on one machine** (user): the whole suite on a normal computer and on one with GPUs. Clusters of several machines are Ray's job: rehone hands Ray a job, and connects to MLflow and storage |
 | A net with skorch's `EarlyStopping` | An error where rehone trains it epoch by epoch, as for the other libraries. `CVSearch` keeps it, as its `fit` is the net's own |
 | Does rehone put a net on the GPU? | No. Set `device="cuda"` on the net and reserve a GPU, as decided for all models |
-| Several output columns | The [backlog](../../../docs/backlog.md) says to try it when detection changes. It takes about 6 lines, so it is in |
+| Several output columns | The [backlog](../../../docs/backlog.md) says to try it when detection changes, and keep it if small. `MLPClassifier` takes a line or two, so it is in. `MultiOutputClassifier` breaks sklearn's scorers after `partial_fit`, so it is out |
 | `train_steps`, which `docs/api.md` says to reconsider now | It stays internal. Nobody has asked for it |
 
 ### Out of scope
 
 - A Ray cluster of several machines. Added to the backlog, to consider before the first release.
+- `MultiOutputClassifier` in steps, and a check before the search for nets inside such wrappers.
 - Keras, and other wrappers around neural nets. `steps` takes an adapter for them.
 - Choosing a device, checking that a GPU was reserved for a model that uses one, or limiting GPU
   memory.
@@ -47,8 +48,8 @@ models, have never been tried with rehone.
 
 ### Modified Capabilities
 
-- `step-training`: nets are no longer among the models that get a plain `fit`, and neither are two
-  sklearn classifiers with several output columns. A net inside such a wrapper does get one, where
+- `step-training`: nets are no longer among the models that get a plain `fit`, and neither is
+  `MLPClassifier` with several output columns. A net inside another model does get one, where
   `OneVsRestClassifier` and `MultiOutputRegressor` overtrain it today.
 - `holdout-search`: what reserving a GPU means.
 

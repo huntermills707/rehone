@@ -20,40 +20,22 @@ plain `fit`. skorch, LightGBM and XGBoost SHALL be recognised without importing 
 - **THEN** it is not treated as LightGBM
 
 #### Scenario: Model that passes several epochs per partial_fit call
-- **WHEN** a model that is no skorch net has `partial_fit` and a `max_epochs` parameter, also one of a model inside it, as in `MultiOutputClassifier` or `OneVsRestClassifier` around a net
+- **WHEN** a model that is no skorch net has `partial_fit` and a `max_epochs` parameter, also one of a model inside it, as in `OneVsRestClassifier` or `MultiOutputRegressor` around a net
 - **THEN** `partial_fit` is not used automatically, and the model gets a plain `fit`
 
 #### Scenario: Classifier that partial_fit cannot handle
-- **WHEN** a classifier with `partial_fit` has `class_weight="balanced"`, also inside a `MultiOutputClassifier`, or `y` has several columns and the classifier is neither an `MLPClassifier` nor a `MultiOutputClassifier`
+- **WHEN** a classifier with `partial_fit` has `class_weight="balanced"`, or `y` has several columns and the classifier is not an `MLPClassifier`
 - **THEN** `partial_fit` is not used automatically, and the model gets a plain `fit`
-
-### Requirement: Early stopping configured on the model
-When a model is trained through an adapter and has its own early stopping turned
-on, the system SHALL raise an error before training. The error SHALL name the
-parameter and say that pruning and `max_iter` control length. A model trained
-with its own plain `fit` SHALL keep its early stopping.
-
-#### Scenario: Early stopping on
-- **WHEN** `XGBClassifier(early_stopping_rounds=5)`, `LGBMClassifier(early_stopping_round=5)` or `SGDClassifier(early_stopping=True)`, also inside a `MultiOutputClassifier`, is trained with pruning on
-- **THEN** an error names that parameter, and nothing is trained
-
-#### Scenario: Early stopping set but off
-- **WHEN** the parameter is `None`, `False`, zero or negative
-- **THEN** the model trains normally
-
-#### Scenario: Early stopping with a plain fit
-- **WHEN** `SGDClassifier(early_stopping=True)` is trained with pruning off
-- **THEN** its own `fit` runs with early stopping, without an error
 
 ### Requirement: partial_fit classifiers
 A classifier trained through `partial_fit` SHALL be told every class label in
-the training data on its first call. With several output columns, that SHALL work for
-`MLPClassifier` and `MultiOutputClassifier`.
+the training data on its first call. An `MLPClassifier` SHALL also train in steps on
+several output columns.
 
 #### Scenario: Multiclass with text labels
 - **WHEN** an `SGDClassifier` is trained in steps on three text labels
 - **THEN** every checkpoint can predict all three labels
 
 #### Scenario: Several output columns
-- **WHEN** an `MLPClassifier` is trained in steps on three columns of 0 and 1, or a `MultiOutputClassifier` of an `SGDClassifier` on two columns of text labels
-- **THEN** every checkpoint predicts all columns, and a poor trial can be pruned
+- **WHEN** an `MLPClassifier` is trained in steps on three columns of 0 and 1
+- **THEN** every checkpoint predicts all columns, and sklearn's scorers accept it

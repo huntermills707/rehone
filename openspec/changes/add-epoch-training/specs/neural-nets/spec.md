@@ -10,7 +10,7 @@ the mistakes that would otherwise only show after a long search.
 ### Requirement: Nets train epoch by epoch
 `HoldoutSearch` SHALL recognise a skorch net without importing skorch, also as the last stage of a
 pipeline, and train it in steps of one epoch. Its own length is `max_epochs`. An adapter passed as
-`steps` still wins.
+`steps` still wins. A net whose class replaces skorch's way to fit SHALL be trained by its own `fit`.
 
 #### Scenario: Poor net
 - **WHEN** a search over nets of 30 epochs has pruning on and `grace_period=3`
@@ -20,6 +20,10 @@ pipeline, and train it in steps of one epoch. Its own length is `max_epochs`. An
 - **WHEN** a net of 50 epochs is searched with `max_iter=20`, with pruning on or off
 - **THEN** its full length is 20 epochs, with the same warning as for other models
 - **AND** a clone of `best_estimator_` has `max_epochs=20`
+
+#### Scenario: Net with its own fit
+- **WHEN** a subclass of a skorch net has a `fit` that prepares the data first
+- **THEN** that `fit` runs, and a warning says that the net can't be pruned
 
 #### Scenario: skorch not installed
 - **WHEN** skorch isn't installed
@@ -71,12 +75,17 @@ that `train_split=None` changes that.
 - **WHEN** a net with skorch's default `train_split` is searched
 - **THEN** one `StepTrainingWarning` names `train_split`
 
+#### Scenario: Only some configs hold rows back
+- **WHEN** `train_split` is searched over None and a `ValidSplit`, with either search
+- **THEN** the warning is given once if a trial holds rows back
+
 #### Scenario: Nothing held back
 - **WHEN** `train_split` is None, or a split with validation data of the user's own
 - **THEN** no such warning is given
 
 ### Requirement: Nets that can't be sent back
-Trained nets come back from Ray's processes. Both searches SHALL try that with one config of the space,
+Trained nets come back from Ray's processes. For a net, also as the last stage of a pipeline, both
+searches SHALL try that with one config of the space,
 and raise an error if the net can't be sent, before the first trial and before anything is created in
 MLflow. It SHALL give the cause, and say that a net's classes must be in a file that can be imported.
 
@@ -87,6 +96,10 @@ MLflow. It SHALL give the cause, and say that a net's classes must be in a file 
 #### Scenario: Config that can't be built
 - **WHEN** a net can't be built with the lowest values of the space, but can with others
 - **THEN** the search runs, and only the trials with such a config fail
+
+#### Scenario: Net that is already fitted
+- **WHEN** the net passed to the search has been fitted before
+- **THEN** the search works, or gives the same error, as for an unfitted one
 
 #### Scenario: Module in a file
 - **WHEN** the module class is imported from a file next to the script
