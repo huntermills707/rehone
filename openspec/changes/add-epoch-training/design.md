@@ -13,10 +13,13 @@ Checked with prototypes, on skorch 1.4.0:
 | Three chunks through `partial_fit` match one `fit`, except with `ReduceLROnPlateau` (predicted probabilities up to 0.042 apart). `partial_fit` tells the callbacks that training begins, and that schedule then forgets its history | Don't use `partial_fit` (D1) |
 | Three chunks through `fit_loop(X, y, epochs=n)`, with one `on_train_begin` before them, match with every schedule tried: step, cosine, one-cycle and plateau. Also with a module that is already an instance, and with `warm_start` | Use that (D1) |
 | Without `on_train_end` after the last chunk, a net that goes back to its best epoch (`Checkpoint(load_best=True)`) is another model: 0.87 apart. With it, the same | Tell the callbacks at full length (D1) |
+| `fit_loop` asks `train_split` for its rows every time. An unseeded `ValidSplit(0.2)` gives others in every chunk, so a net later trains on rows it was validated on (0.079 apart). skorch's default split isn't random | Documented: give such a split a whole number as `random_state` |
+| A callback may read `max_epochs`, such as a schedule that ends with it. If that is set to the epochs trained so far, the net differs from one `fit` (0.30 apart) | Put the net's own value back during a chunk (D1) |
+| `MultiOutputClassifier(net)` has `partial_fit` but no `fit_loop`, and its `max_epochs` is called `estimator__max_epochs`. Three passes trained 36 epochs instead of 3 | Look at the last part of every name (D4) |
 | Scoring between chunks uses up torch's random numbers, so with shuffling or dropout the model differs from one `fit` (0.03 to 0.05 apart). Without scoring in between, it matches | Not a fault: other random draws. Documented |
-| `EarlyStopping` stops by raising `KeyboardInterrupt`, which `partial_fit` catches and `fit_loop` doesn't | Refuse it (D2) |
-| `get_params` of an unfitted net shows its callbacks only as the list that was passed | Look for `EarlyStopping` in that list (D2) |
-| skorch pickles a fitted net's weights with plain `pickle`. A module class defined in the script or notebook then fails in the final fit, after the whole search | Try it before the first trial (D3) |
+| A callback stops a net by raising `KeyboardInterrupt`, as `EarlyStopping` does. `partial_fit` catches it, and `fit_loop` doesn't | Refuse `EarlyStopping`, and turn the interrupt into an error that says so (D2) |
+| `get_params` of an unfitted net shows its callbacks only as the list that was passed. `callbacks__<name>=None` turns one off, and leaves it in the list | Look in that list, and skip those turned off (D2) |
+| skorch pickles a net's weights with plain `pickle`, which finds classes by name. In a Ray process, `__main__` is Ray's own script, so a module class defined in the user's script or notebook isn't there: a search failed in the final fit, after all trials, with `Can't pickle <class '__main__.M'>`. A round trip within one process doesn't show this | Try it in a Ray process before the first trial (D3) |
 | With torch 2.16.0 (December 2026), no fitted net of skorch 1.4.0 can be unpickled, with or without rehone. `torch_load_kwargs={"weights_only": False}` helps. torch 2.15, 2.12 and 2.9 work | The same check finds it (D3). The tests use torch below 2.16 |
 | Under Ray, torch uses as many threads as the trial has CPUs | Nothing to do |
 | `MLPClassifier.partial_fit` takes the column numbers as `classes`, `MultiOutputClassifier` a list with the labels of each column | D4 |
@@ -39,8 +42,8 @@ On a machine with two GPUs, with a Ray cluster of its own and a calling process 
 
 **Non-Goals:**
 
-- Supporting every callback. One that needs to know the total number of epochs from the net sees
-  the net's own `max_epochs`, also when `max_iter` is lower.
+- Supporting every callback. One that reads `max_epochs` sees the net's own, also when `max_iter` is
+  lower, and one that stops the net fails the trial.
 
 ## Decisions
 
@@ -52,8 +55,8 @@ On a machine with two GPUs, with a Ray cluster of its own and a calling process 
   looks at `partial_fit`.
 - `full_length` is `max_epochs`.
 - `fit_to` initializes a clone on the first call and notifies `on_train_begin`. Every call runs
-  `fit_loop` for the missing epochs and sets `max_epochs` to the number trained so far, so that a
-  clone of the result trains as long, as for the other libraries.
+  `fit_loop` for the missing epochs with the net's own `max_epochs`, and then sets that to the number
+  trained so far, so that a clone of the result trains as long, as for the other libraries.
 - The last call must notify `on_train_end`, but an adapter isn't told which one is the last.
   `_train_in_steps` calls `adapter.finish(fitted, X, y)` after the last chunk, if the adapter has such
   a method. Only `Epochs` does, and it isn't documented for users' own adapters.
@@ -70,17 +73,26 @@ and does less.
 ### D2. What is said about a net before training
 
 - **`EarlyStopping`** in the list of callbacks, as a callback, a named pair or a class: an error, by
-  class name through the inheritance chain. `refuse_early_stopping` asks the adapter for it.
+  class name through the inheritance chain. One that `callbacks__<name>=None` turns off is skipped.
+  `refuse_early_stopping` asks the adapter for it.
+- **Another callback that stops the net,** or an `EarlyStopping` that a subclass adds, isn't seen before
+  training. `fit_to` turns its `KeyboardInterrupt` into a `RuntimeError`, which says that a callback
+  stopped the net and that pruning and `max_iter` control its length. The trial fails with that.
 - **`train_split`** that is skorch's `ValidSplit`, by class name: a `StepTrainingWarning` that the net
   holds rows back, and that `train_split=None` uses all. Other values are the user's own: `predefined_split`, for one, holds nothing back. `HoldoutSearch` gets the warning from
   `train_steps`. `CVSearch` doesn't call that, so `_check_model` gives it.
 
 ### D3. Sending a net between processes
 
-For a net, `fit` runs one more Ray task before it creates the MLflow run: it initializes the net with
-the config that `_check_model` tries, and returns it pickled as the final fit does. The calling
-process unpickles it. If either side fails, an error gives the cause and says what helps: classes in a
-file that can be imported, and the parameter for torch 2.16.
+For a net, `fit` runs one more Ray task before it looks up or creates the MLflow experiment: it
+initializes the net with the config that `_check_model` tries, and returns it pickled as the final fit
+does. The calling process unpickles it. If pickling or unpickling fails, an error gives the cause and
+says what helps: classes in a file that can be imported, and the parameter for torch 2.16.
+
+If the net can't be initialized with that config, the task returns nothing and the search goes on: the
+lowest values of a space may not fit together, and trials report such errors one by one. One config is
+enough, since what fails depends on the classes and versions. A space that searches over
+`torch_load_kwargs` or over classes can still fail in the final fit.
 
 `refit` already starts such a task. What the two share, the resources and the unpickling, becomes one
 function that takes what to run. The task uses the resources of a trial, as a net on `cuda` can't be
@@ -107,6 +119,10 @@ from a script.
 Both are looked up with `isinstance`, as rehone depends on sklearn anyway. `MultiOutputClassifier` has
 the `class_weight` and `early_stopping` of its inner model under longer names. `"balanced"` there gives a
 plain `fit` too, and early stopping the error it gives on the model itself.
+
+`detect` compares the last part of a parameter's name with `max_epochs`, not the whole name. A net
+inside `MultiOutputClassifier`, `MultiOutputRegressor` or `OneVsRestClassifier` then gets a plain `fit`.
+Today the last two are overtrained: `max_epochs` epochs for every pass.
 
 ### D5. Tests
 

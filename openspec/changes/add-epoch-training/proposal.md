@@ -13,7 +13,8 @@ models, have never been tried with rehone.
   pruned. In chunks they give the same model as one `fit`, also with learning-rate schedules.
 - A net that holds back some rows for its own validation, as skorch does by default, trains as
   configured, with one warning.
-- A net that couldn't be sent back from Ray after the search is an error before the first trial.
+- A net that couldn't be sent back from Ray after the search, tried with one config, is an error
+  before the first trial.
 - `MLPClassifier` with several output columns, and `MultiOutputClassifier`, train in steps.
 - Tests that need a GPU, which run by hand on a machine that has one, and are skipped elsewhere.
 
@@ -47,7 +48,8 @@ models, have never been tried with rehone.
 ### Modified Capabilities
 
 - `step-training`: nets are no longer among the models that get a plain `fit`, and neither are two
-  sklearn classifiers with several output columns.
+  sklearn classifiers with several output columns. A net inside such a wrapper does get one, where
+  `OneVsRestClassifier` and `MultiOutputRegressor` overtrain it today.
 - `holdout-search`: what reserving a GPU means.
 
 ## Impact

@@ -20,7 +20,7 @@ plain `fit`. skorch, LightGBM and XGBoost SHALL be recognised without importing 
 - **THEN** it is not treated as LightGBM
 
 #### Scenario: Model that passes several epochs per partial_fit call
-- **WHEN** a model that is no skorch net has `partial_fit` and a `max_epochs` parameter
+- **WHEN** a model that is no skorch net has `partial_fit` and a `max_epochs` parameter, also one of a model inside it, as in `MultiOutputClassifier` or `OneVsRestClassifier` around a net
 - **THEN** `partial_fit` is not used automatically, and the model gets a plain `fit`
 
 #### Scenario: Classifier that partial_fit cannot handle

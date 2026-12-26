@@ -14,7 +14,7 @@ pipeline, and train it in steps of one epoch. Its own length is `max_epochs`. An
 
 #### Scenario: Poor net
 - **WHEN** a search over nets of 30 epochs has pruning on and `grace_period=3`
-- **THEN** some trials are pruned after 3 or 9 epochs, and the completed ones trained 30
+- **THEN** some trials are pruned after 3, 9 or 27 epochs, and the completed ones trained 30
 
 #### Scenario: Longer than max_iter
 - **WHEN** a net of 50 epochs is searched with `max_iter=20`, with pruning on or off
@@ -27,10 +27,15 @@ pipeline, and train it in steps of one epoch. Its own length is `max_epochs`. An
 
 ### Requirement: Same net as one fit
 A net trained in chunks SHALL be the net that its own `fit` gives from the same random numbers, if
-nothing else draws any in between. That includes what its callbacks do during and after training.
+nothing else draws any in between, and if its `train_split` gives the same rows every time. That
+includes what its callbacks do during and after training.
 
 #### Scenario: Learning-rate schedule
 - **WHEN** a net with a schedule that counts epochs, or one that waits for a plateau, is trained in three chunks
+- **THEN** its predictions match one `fit`
+
+#### Scenario: Callback that reads the net's length
+- **WHEN** a callback lowers the learning rate towards the net's `max_epochs`, and the net is trained in three chunks to that length
 - **THEN** its predictions match one `fit`
 
 #### Scenario: Callback that restores the best epoch
@@ -45,8 +50,16 @@ error before training, as for other models. `CVSearch`, which calls the net's ow
 - **WHEN** a net with `callbacks=[EarlyStopping()]`, or with that callback under a name of its own, is searched with `HoldoutSearch`
 - **THEN** an error names `EarlyStopping`, before Ray starts
 
+#### Scenario: Turned off
+- **WHEN** the net has that callback as `("es", EarlyStopping())`, and `callbacks__es=None`
+- **THEN** the net trains to its full length, without an error
+
+#### Scenario: Another callback that stops the net
+- **WHEN** some other callback ends the training of a net in a `HoldoutSearch`
+- **THEN** that trial fails with an error saying that a callback stopped the net
+
 #### Scenario: Cross-validated search
-- **WHEN** the same net is searched with `CVSearch`
+- **WHEN** a net with `callbacks=[EarlyStopping()]` is searched with `CVSearch`
 - **THEN** every fold uses it, without an error
 
 ### Requirement: Rows a net holds back
@@ -63,13 +76,17 @@ that `train_split=None` changes that.
 - **THEN** no such warning is given
 
 ### Requirement: Nets that can't be sent back
-Trained nets come back from Ray's processes. If a net can't be sent, both searches SHALL raise an error
-before the first trial and before anything is recorded. It SHALL give the cause, and say that a
-net's classes must be in a file that can be imported.
+Trained nets come back from Ray's processes. Both searches SHALL try that with one config of the space,
+and raise an error if the net can't be sent, before the first trial and before anything is created in
+MLflow. It SHALL give the cause, and say that a net's classes must be in a file that can be imported.
 
 #### Scenario: Module defined in the script
 - **WHEN** the net's module class is defined in the script or notebook that calls `fit`
-- **THEN** the error comes before any trial
+- **THEN** the error comes before any trial, and MLflow has neither a new run nor a new experiment
+
+#### Scenario: Config that can't be built
+- **WHEN** a net can't be built with the lowest values of the space, but can with others
+- **THEN** the search runs, and only the trials with such a config fail
 
 #### Scenario: Module in a file
 - **WHEN** the module class is imported from a file next to the script
