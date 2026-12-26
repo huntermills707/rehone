@@ -61,6 +61,9 @@ CASES = {
     "regressor": (Ridge(), X, X[:, 1] + X[:, 0] ** 2, "neg_mean_absolute_error"),
     "random model": (RandomForestClassifier(5, random_state=0, n_jobs=1), X, Y,
                      None),
+    # Learns on from its last `fit`, unless every fold gets a new copy
+    "warm start": (SGDClassifier(warm_start=True, max_iter=5, tol=None,
+                                 random_state=0), X, Y, None),
     "frame": (LogisticRegression(),
               pd.DataFrame(X, columns=list("abc"), index=range(1000, 1100)),
               pd.Series(Y, index=range(1000, 1100)), None),

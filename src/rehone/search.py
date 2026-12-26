@@ -593,10 +593,11 @@ def _folds(cv, X, y, groups, classifier):
         raise ValueError(f"cv={cv!r} ignores groups. Use a splitter such as "
                          "GroupKFold(5)")
     splitter = check_cv(cv, y, classifier=classifier)
-    folds = [_positions(rows, split, f"Fold {number} of cv={cv!r}")
+    source = f"cv={cv!r}"  # once, as a list of splits makes a long text
+    folds = [_positions(rows, split, f"Fold {number} of {source}")
              for number, split in enumerate(splitter.split(X, y, groups))]
     if not folds:
-        raise ValueError(f"cv={cv!r} gives no split")
+        raise ValueError(f"{source} gives no split")
     return folds
 
 
