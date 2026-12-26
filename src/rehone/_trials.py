@@ -3,6 +3,7 @@
 Imported only once `_locations.connect` has prepared Ray.
 """
 
+import copy
 import gc
 import math
 import signal
@@ -68,7 +69,15 @@ class TrialRecord:
 
 def _select(data, rows):
     """A copy of some rows. ``y`` may be None, as for clustering."""
-    return None if data is None else _safe_indexing(data, rows)
+    return None if data is None else _own(_safe_indexing(data, rows))
+
+
+def _own(selected):
+    """The selected rows, which a pipeline's stage may edit. Those of a list or
+    an array of objects are still the caller's until copied."""
+    shared = isinstance(selected, list) or (
+        getattr(selected, "dtype", None) == object)
+    return copy.deepcopy(selected) if shared else selected
 
 
 def configure(task, config):
@@ -120,9 +129,10 @@ def _score_folds(task, model):
     scores = []
     for number, (training, validation) in enumerate(task.splits):
         fold = clone(model)
-        # Copies the rows, and selects the columns of a precomputed kernel too
-        fold.fit(*_safe_split(fold, task.X, task.y, training))
-        held_out = _safe_split(fold, task.X, task.y, validation, training)
+        # Selects the columns of a precomputed kernel too
+        fold.fit(*map(_own, _safe_split(fold, task.X, task.y, training)))
+        held_out = map(_own, _safe_split(fold, task.X, task.y, validation,
+                                         training))
         scores.append(_score(task, fold, held_out, f" of fold {number}"))
     return scores
 

@@ -113,3 +113,29 @@ class Scripted(RegressorMixin, BaseEstimator):
 
 FULL = 30  # the length at which `Scripted` scores `final`
 SCRIPTED = Resume(length="length", argument="previous")
+
+
+class RowEditor(TransformerMixin, BaseEstimator):
+    """Adds 1 to every row in place, in `fit` and in `transform`."""
+
+    def fit(self, X, y=None):
+        self.transform(X)
+        return self
+
+    def transform(self, X):
+        for row in X:
+            row[0] += 1
+        return X
+
+    def __sklearn_is_fitted__(self):
+        return True
+
+
+def rows_of(kind, values):
+    """Rows of one number each, as a list or as an array of objects."""
+    rows = [[float(value)] for value in values]
+    if kind == "list":
+        return rows
+    array = np.empty(len(rows), dtype=object)
+    array[:] = rows
+    return array

@@ -18,7 +18,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from test_boosters import lightgbm, trees, xgboost
-from toys import CountingScaler, Scripted
+from toys import CountingScaler, RowEditor, Scripted, rows_of
 
 from rehone import _trials
 from rehone._steps import last_stage
@@ -152,6 +152,29 @@ def test_stage_that_edits_its_input(kind):
     assert refitted[-1].sum_ == pytest.approx(4 * X.sum())
     after = data.toarray() if scipy.sparse.issparse(data) else np.asarray(data)
     assert np.array_equal(after, X)
+
+
+@pytest.mark.parametrize("kind", ["list", "array of objects"])
+def test_stage_that_edits_rows(kind):
+    """Of a list too, whose rows a selection shares with it."""
+    data = rows_of(kind, range(100))
+    task = make_task(make_pipeline(RowEditor(), RowRecorder()), data, cv=5)
+    seen = _trials._score_folds(task, task.estimator)
+    # Edited by `fit` and `transform`; the rows it is scored on only by the latter
+    assert seen == [sum(a) + 2 * len(a) + 1000 * (sum(b) + len(b))
+                    for a, b in task.splits]
+    assert refit(task)[-1].sum_ == sum(range(100)) + 200
+    assert list(data) == [[float(i)] for i in range(100)]
+
+
+class RowRecorder(BaseEstimator):
+    """`Recorder` for rows that are lists."""
+
+    def fit(self, X, y=None):
+        self.sum_ = sum(row[0] for row in X)
+
+    def score(self, X, y=None):
+        return self.sum_ + 1000 * sum(row[0] for row in X)
 
 
 class Recorder(BaseEstimator):

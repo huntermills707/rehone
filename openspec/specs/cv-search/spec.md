@@ -109,7 +109,7 @@ score is not a number, the trial SHALL fail.
 - **THEN** the trial is recorded as failed with that error, its other folds don't count, and the search goes on
 
 #### Scenario: Stage that edits its input
-- **WHEN** a pipeline's stage changes an array, DataFrame or sparse matrix in place
+- **WHEN** a pipeline's stage changes an array, DataFrame, sparse matrix or list in place, also the rows of a list or of an array of objects
 - **THEN** every fold still gets the original rows, and the caller's `X` is unchanged
 
 ### Requirement: Best config over folds

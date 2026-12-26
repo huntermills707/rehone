@@ -11,7 +11,7 @@ from sklearn.metrics import get_scorer
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
-from toys import SCRIPTED, OwnAdapter, Scripted
+from toys import SCRIPTED, OwnAdapter, RowEditor, Scripted, rows_of
 
 from rehone import _trials
 from rehone.search import _pruning_steps
@@ -68,6 +68,22 @@ def test_stage_that_edits_its_input():
 
     assert len(scores(True)) == 4
     assert scores(False) == scores(True)
+
+
+@pytest.mark.parametrize("kind", ["list", "array of objects"])
+def test_stage_that_edits_rows(kind):
+    """Of a list too, whose rows a selection shares with it."""
+    task = make_task(make_pipeline(RowEditor(), Scripted(length=300)),
+                     steps=SCRIPTED)
+    object.__setattr__(task, "X", rows_of(kind, range(50)))
+    object.__setattr__(task, "scorer", total_of_rows)
+    # 40 to 49, each edited once
+    assert [r["score"] for r in run(task)] == [445 + 10] * 5
+    assert list(task.X) == [[float(i)] for i in range(50)]
+
+
+def total_of_rows(model, X, y):
+    return sum(row[0] for row in model[:-1].transform(X))
 
 
 def test_model_without_steps():

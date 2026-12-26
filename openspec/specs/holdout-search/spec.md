@@ -160,8 +160,8 @@ same resources as a trial. The result is `best_estimator_`.
 - **THEN** `best_estimator_` has 300 steps
 
 #### Scenario: Pipeline stage that edits its input
-- **WHEN** a stage changes `X` in place
-- **THEN** the trials and the final fit both work, and the caller's `X` is unchanged
+- **WHEN** a stage changes an array, DataFrame, sparse matrix or list in place, also the rows of a list or of an array of objects
+- **THEN** every checkpoint is scored on the original validation rows, the final fit gets the original rows, and the caller's `X` is unchanged
 
 ### Requirement: Scoring
 `scoring` SHALL accept any sklearn scorer or scorer name. `None` SHALL use the
