@@ -27,10 +27,6 @@ what concerns the parameters it doesn't have.
 - **WHEN** a name in the distributions is not a parameter of the estimator
 - **THEN** an error names it, before Ray starts and before anything is recorded
 
-#### Scenario: Holdout search
-- **WHEN** a holdout search runs with the same settings and seed as before this change
-- **THEN** it tries the same configs and gives the same results
-
 ### Requirement: Folds
 `cv` SHALL accept what sklearn's `cv` does: a whole number, a splitter, including the user's
 own class, or a list of pairs of row index arrays. The default is 5. A whole number SHALL
