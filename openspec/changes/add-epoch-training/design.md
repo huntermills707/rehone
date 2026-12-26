@@ -24,7 +24,8 @@ Checked with prototypes, on skorch 1.4.0:
 | Under Ray, torch uses as many threads as the trial has CPUs | Nothing to do |
 | `MLPClassifier.partial_fit` takes the column numbers as `classes`, and sklearn's scorers work after it | D4 |
 | A subclass may have a `fit` of its own, which `fit_loop` skips: one that casts `X` failed, and one that scales it would train on the wrong data without an error. skorch's own `ExactGPRegressor` has one too | Only nets with skorch's standard `fit` train in steps (D1) |
-| Two nets with the same absolute `dirname` in `Checkpoint` load each other's weights | Documented: leave out `dirname`, as Ray gives every trial a folder of its own. A test confirms that |
+| Two nets with the same absolute `dirname` in `Checkpoint` load each other's weights | Documented: leave out `dirname`, as Ray gives every trial a folder of its own |
+| The final fit is a plain Ray task, not a trial. It runs in the folder the search was started from, so `Checkpoint` replaced a `params.pt` there | Give it a temporary folder (D3) |
 
 On a machine with two GPUs, with a Ray cluster of its own and a calling process that sees no GPU:
 
@@ -81,13 +82,11 @@ and does less.
   `refuse_early_stopping` asks the adapter for it.
 - **Another callback that stops the net,** or an `EarlyStopping` that a subclass adds, isn't seen before
   training. `fit_to` turns its `KeyboardInterrupt` into a `RuntimeError`, which says that a callback
-  stopped the net and that pruning and `max_iter` control its length. The trial fails with that.
+  or Ctrl-C stopped the net, and that pruning and `max_iter` control its length. The trial fails with that.
 - **`train_split`** that is skorch's `ValidSplit`, by class name: a `StepTrainingWarning` that the net
   holds rows back, and that `train_split=None` uses all. Other values are the user's own:
-  `predefined_split`, for one, holds nothing back. One function gives the message for a model.
-  `_check_model` calls it before the search, and `run_trial` for every config, as a space may search over
-  `train_split`. A trial of `CVSearch` then reports it where it reports an empty list today. Each text is
-  given once per search, as now.
+  `predefined_split`, for one, holds nothing back. `_check_model` gives it, for both searches. No config
+  differs in this, as a split can't be written as JSON and so can't be searched over.
 
 ### D3. Sending a net between processes
 
@@ -99,7 +98,7 @@ says what helps: classes in a file that can be imported, and the parameter for t
 If the net can't be initialized with that config, the task returns nothing and the search goes on: the
 lowest values of a space may not fit together, and trials report such errors one by one. One config is
 enough, since what fails depends on the classes and versions. A space that searches over
-`torch_load_kwargs` or over classes can still fail in the final fit, and so can a net inside a
+`torch_load_kwargs` can still fail in the final fit, and so can a net inside a
 wrapper such as `OneVsRestClassifier`: only a net itself or the last stage of a pipeline is tried.
 
 `Task` gets a clone of the estimator. A net the user has already fitted would otherwise carry its
@@ -108,6 +107,11 @@ weights to the workers, and fail there with an unexplained error before this che
 `refit` already starts such a task. What the two share, the resources and the unpickling, becomes one
 function that takes what to run. The task uses the resources of a trial, as a net on `cuda` can't be
 initialized without a GPU. It takes 1 to 2 seconds (a guess), for nets only.
+
+That function also runs both tasks in a temporary folder, and goes back afterwards, as Ray reuses its
+processes. Files that a model writes to a relative path then don't end up in the user's folder, or in
+that of another search. This applies to all models: in trials, relative paths already lead to the
+trial's folder.
 
 *Alternative:* check in every trial. That gives the error as "all trials failed", after a session has
 been recorded, and it misses what only the calling process can't load.

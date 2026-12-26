@@ -15,6 +15,7 @@ models, have never been tried with rehone.
   configured, with one warning.
 - A net that couldn't be sent back from Ray after the search, tried with one config, is an error
   before the first trial.
+- The final fit runs in a temporary folder, so files that a model writes there don't replace the user's.
 - `MLPClassifier` trains in steps with several output columns too.
 - Tests that need a GPU, which run by hand on a machine that has one, and are skipped elsewhere.
 

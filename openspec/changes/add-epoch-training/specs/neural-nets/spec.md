@@ -46,6 +46,18 @@ includes what its callbacks do during and after training.
 - **WHEN** a net has a callback that loads the weights of its best epoch when training ends
 - **THEN** the net at full length has them, as after one `fit`
 
+### Requirement: Files a net writes
+A net whose callbacks save files under relative paths SHALL neither read those of another trial or
+search, nor change files in the folder that the search was started from.
+
+#### Scenario: Checkpoints in the final fit
+- **WHEN** a net with `Checkpoint(load_best=True)` is searched, and compared with `challenger`, from a folder with a `params.pt`
+- **THEN** that folder has the same files with the same contents afterwards
+
+#### Scenario: Checkpoints in trials
+- **WHEN** two trials of such a net run at once
+- **THEN** each ends with the best weights of its own training
+
 ### Requirement: Early stopping of a net
 Where rehone trains a net epoch by epoch, skorch's `EarlyStopping` among its callbacks SHALL be an
 error before training, as for other models. `CVSearch`, which calls the net's own `fit`, SHALL keep it.
@@ -74,10 +86,6 @@ that `train_split=None` changes that.
 #### Scenario: Default net
 - **WHEN** a net with skorch's default `train_split` is searched
 - **THEN** one `StepTrainingWarning` names `train_split`
-
-#### Scenario: Only some configs hold rows back
-- **WHEN** `train_split` is searched over None and a `ValidSplit`, with either search
-- **THEN** the warning is given once if a trial holds rows back
 
 #### Scenario: Nothing held back
 - **WHEN** `train_split` is None, or a split with validation data of the user's own

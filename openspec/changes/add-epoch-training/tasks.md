@@ -10,8 +10,8 @@
 
 ## 2. Searching over nets
 
-- [ ] 2.1 Check that a net can be sent back, before the first trial (D3). Verify in processes of their own: a module in the script gives the error, with no run and no experiment created, one in a file next to the script works, and an unpickling error in the calling process, made up in the test, names `torch_load_kwargs`. Verify that a search goes on if its lowest values can't be built, and that a net fitted before works. Show with a counter that other models don't get the extra task
-- [ ] 2.2 Verify with tests on Ray: pruned and completed epochs, a fresh, warm and greedy chain, `CVSearch` with and without `EarlyStopping`, one warning for `train_split` per search in both classes, also when only later configs hold rows back, `challenger` with an incumbent that is trained, two trials at once with `Checkpoint(load_best=True)` that keep their own weights, and pickling the search and `best_estimator_` afterwards
+- [ ] 2.1 Check that a net can be sent back, before the first trial, and run that check and the final fit in a temporary folder (D3). Verify in processes of their own: a module in the script gives the error, with no run and no experiment created, one in a file next to the script works, and an unpickling error in the calling process, made up in the test, names `torch_load_kwargs`. Verify that a search goes on if its lowest values can't be built, and that a net fitted before works. Show with a counter that other models don't get the extra task
+- [ ] 2.2 Verify with tests on Ray: pruned and completed epochs, a fresh, warm and greedy chain, `CVSearch` with and without `EarlyStopping`, one warning for `train_split` per search in both classes, `challenger` with an incumbent that is trained, both scenarios on files a net writes, and pickling the search and `best_estimator_` afterwards
 - [ ] 2.3 Remove the mark in `docs/api.md`, add nets to `README.md` and take skorch and `MLPClassifier` with several columns off its list of what isn't stopped early. Verify that the examples run as tests
 
 ## 3. GPUs
