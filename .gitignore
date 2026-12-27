@@ -239,3 +239,6 @@ deploy/profiles/*.env
 !deploy/profiles/kind.host.env
 
 .idea/
+
+# Data and raw results of the benchmark
+benchmarks/results/

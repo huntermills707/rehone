@@ -10,10 +10,10 @@
 
 ## 2. The benchmark
 
-- [ ] 2.1 Add `benchmarks/run.py` with the arms and settings of D2 and D3. Verify with `--quick` that every arm has a result for every month, that running it twice gives the same losses, that a finished job is skipped, that no arm uses another one's sessions, and that the costs match a count by hand
+- [x] 2.1 Add `benchmarks/run.py` with the arms and settings of D2 and D3. Verify with `--quick` that every arm has a result for every month, that running it twice gives the same losses, that a finished job is skipped, that no arm uses another one's sessions, and that the costs match a count by hand
 - [x] 2.2 Add `benchmarks/analyze.py`. Verify on made-up results with a known difference that it finds it, and that it reports a missing job instead of leaving it out
 - [x] 2.3 Leave `benchmarks/` out of the source distribution, and its results out of git. Verify by building the package
-- [ ] 2.4 Commit the scripts and the questions of D4 before the full run, so that both can be seen to come first
+- [x] 2.4 Commit the scripts and the questions of D4 before the full run, so that both can be seen to come first
 
 ## 3. Results
 

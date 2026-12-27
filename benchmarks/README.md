@@ -74,4 +74,12 @@ the spread a little too large:
 | First config against a new one, other datasets (question 1) | ±0.9% | ±1.1% |
 
 So they can show that two arms are the same within 1%, if the true difference is close to 0. Nets on `bike`
-vary the most, with a standard deviation of 9% between seeds.
+vary the most, with a standard deviation of 9% between seeds. The differences between months in a trial run
+of one seed, with real sessions, suggest up to ±0.9% for LightGBM and ±1.0% for the nets. Then an answer
+can remain undecided even if there is no difference.
+
+## Settings of its own
+
+- `default` is LightGBM with its own 100 trees. All other LightGBM models have 300.
+- For the nets, features are scaled by the training rows and cut off at 5 standard deviations.
+- One CPU per job. The nets train on the CPU too.
