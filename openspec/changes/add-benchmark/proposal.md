@@ -23,6 +23,8 @@ be able to read when to use `fresh`, `warm` or `greedy`, and when just to retrai
 | What should it find out? | **When searching again is worth it** (user), also if the answer is "just retrain" |
 | Which data? | **Synthetic and public real data** (user) |
 | Which models? | **LightGBM and a net** (user) |
+| How many trials? | **30 for now** (user). A number people would really use is the aim, so one new search a month has 100 |
+| When is the quality "the same"? | **Less than 1% worse than `fresh`** (user), for this first benchmark |
 | Where does it live? | **In the repository, not in the package** (user). Raw results stay out of git |
 | Does it need a spec? | No (`skip_specs`). It changes nothing that the package does |
 

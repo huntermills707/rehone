@@ -66,10 +66,10 @@ went stale.
 |---|---|
 | `default` | The model's own defaults, no search. All losses are divided by its loss |
 | `keep` | The best config of month 0, trained again. **The one to beat** |
-| `fresh` | A new search, 20 trials |
-| `warm` | 20 trials, with up to 3 configs from its own last three sessions |
+| `fresh` | A new search, 30 trials |
+| `warm` | 30 trials, with up to 3 configs from its own last three sessions |
 | `greedy` | Up to 3 configs from its own last three sessions |
-| `reference` | A new search with 60 trials: how much there was to gain |
+| `reference` | A new search with 100 trials: how much there was to gain, and what 30 trials miss |
 
 All start from the same session in month 0. An arm uses only its own sessions. `greedy` therefore never sees
 a config that month 0 didn't try, as in real use without a new search.
@@ -81,9 +81,11 @@ other values of `min_gain` can be tried without a new run.
 
 ### D3. Settings
 
-- The defaults of `HoldoutSearch` wherever possible, as users get them. Exceptions: `n_trials`, `n_seeds`,
+- The defaults of `HoldoutSearch` wherever possible, as users get them. Exceptions: `n_trials` of `reference`, `n_seeds`,
   `random_state`, `max_concurrent_trials=1`, which makes a run repeat exactly, and `grace_period=3` for
   nets of 30 epochs, as the docs advise.
+- **30 trials** is the default of `HoldoutSearch`. Optuna's README mostly shows 100, and its docs recommend 100 to
+  1000 for TPE, so `reference` has 100.
 - LightGBM has 300 trees at most, and seven parameters are searched, as in the first benchmark. For the net:
   learning rate, width, dropout, weight decay and batch size.
 - 10 seeds per dataset. A seed changes the synthetic data, the random configs and the models.
@@ -110,7 +112,7 @@ reported apart, and so is every dataset. What is noticed only afterwards is call
 - `benchmarks/nets.py`: the net's module, which must be in a file.
 - `benchmarks/README.md`: results, versions, the computer's hardware, and the commands.
 
-The full run takes about 1 hour for LightGBM and 2 for the nets, with 4 jobs at once (guesses from the times
+The full run takes about 2 hours for LightGBM and 3 for the nets, with 4 jobs at once (guesses from the times
 above). It can run on the computer with GPUs, overnight if need be. Nets this small probably train faster on
 the CPU; task 1.3 measures it.
 
@@ -119,7 +121,7 @@ the CPU; task 1.3 measures it.
 | Template | Why it is left out |
 |---|---|
 | Running trials without Ray, and checking that against Ray | Ray's overhead is small now, and part of what users get |
-| Budgets of 5 and 10 trials next to 20 | Three times the work. The first run found ties at 10 and 20 |
+| Several budgets for every arm (5, 10 and 20 trials) | Three times the work. Only a new search is run with two, 30 and 100 |
 | A second `fresh` with other startup trials | The better of two isn't what a user gets |
 | `warm` from the last session only | One `warm` answers the question |
 | The model's own early stopping | An error in rehone |
