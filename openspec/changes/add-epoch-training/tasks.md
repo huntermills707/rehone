@@ -17,10 +17,10 @@
 ## 3. GPUs
 
 - [x] 3.1 Add `tests/test_gpu.py` for every GPU scenario in the specs, with a net and with XGBoost, and the example with a GPU in `docs/api.md`. The tests' models note which GPU they trained on. Verify that all of it is skipped without a GPU
-- [ ] 3.2 Run `tests/test_gpu.py` and the whole suite on the machine with two GPUs. Verify that all pass and that none of the GPU tests was skipped. Remove afterwards what the runs left there
+- [x] 3.2 Run `tests/test_gpu.py` and the whole suite on the machine with two GPUs. Verify that all pass and that none of the GPU tests was skipped. Remove afterwards what the runs left there
 
 ## 4. Integration
 
-- [ ] 4.1 Run the full suite on this computer: on 3.11 and 3.14 with the groups `integrations` and `nets` and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
+- [x] 4.1 Run the full suite on this computer: on 3.11 and 3.14 with the groups `integrations` and `nets` and the S3 packages, and on 3.11 without them and with the lowest allowed versions. Verify that all pass
 - [x] 4.2 Count the new code without comments, docstrings and blank lines, and report it against the guess of 70
 - [x] 4.3 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: change 5 built, the two-machine test as an idea to consider before the first release, several output columns done for `MLPClassifier`, with why `MultiOutputClassifier` was left out, and what a later change needs to know, with how to run the GPU tests. Verify that nothing left contradicts the specs
