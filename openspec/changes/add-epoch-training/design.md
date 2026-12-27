@@ -174,5 +174,8 @@ inside `MultiOutputRegressor` or `OneVsRestClassifier` then gets a plain `fit`. 
   compare chunks with one `fit`.
 - **A search over nets that used `EarlyStopping` now fails** → The error says to turn it off or use
   `CVSearch`. rehone has no release yet.
+- **A misspelled net parameter with `__` is only found in the trials,** and leaves a failed session →
+  Documented. Finding it earlier needs a private method of skorch or a list of its prefixes, which
+  would be hard to maintain (decided by the user).
 - **The tests with a GPU run by hand** → The tasks name them, and the brief says to run them before a
   release.

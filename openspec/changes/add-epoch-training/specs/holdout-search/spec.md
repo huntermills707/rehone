@@ -10,6 +10,10 @@ starts and before anything is recorded.
 - **WHEN** a name in the distributions is not a parameter of the estimator
 - **THEN** an error names it
 
+#### Scenario: Unknown parameter name of a net
+- **WHEN** a name with `__` in the distributions, such as `modul__width`, is not a parameter of a skorch net, which only notices when it is built
+- **THEN** every trial fails, and the error of the search names the parameter
+
 #### Scenario: Early stopping on the model
 - **WHEN** the estimator has its own early stopping on and would train in steps
 - **THEN** the error from training in steps is raised once, not once per trial
