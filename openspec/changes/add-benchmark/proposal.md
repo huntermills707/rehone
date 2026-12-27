@@ -25,6 +25,7 @@ be able to read when to use `fresh`, `warm` or `greedy`, and when just to retrai
 | Which models? | **LightGBM and a net** (user) |
 | How many trials? | **30 for now** (user). A number people would really use is the aim, so one new search a month has 100 |
 | When is the quality "the same"? | **Less than 1% worse than `fresh`** (user), for this first benchmark |
+| How many seeds? | **30** (user), run overnight on the computer with GPUs |
 | Where does it live? | **In the repository, not in the package** (user). Raw results stay out of git |
 | Does it need a spec? | No (`skip_specs`). It changes nothing that the package does |
 
@@ -47,7 +48,7 @@ None.
 
 ## Impact
 
-- **Code:** only new files under `benchmarks/`, about 300 lines (a guess). They use the public API.
+- **Code:** new files under `benchmarks/`, about 300 lines (a guess), and a line each in `pyproject.toml` and `.gitignore`. They use the public API.
 - **Docs:** `README.md`, `docs/design-notes.md`, `docs/openspec-brief.md`.
 - **Dependencies:** none new. It uses the groups `integrations` and `nets`.
 - **Package:** `benchmarks/` is left out of the source distribution.
