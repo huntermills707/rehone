@@ -17,7 +17,7 @@
 
 ## 3. Results
 
-- [ ] 3.1 Run 30 seeds of everything, and one seed alone for the seconds. Verify that no job failed or is missing
-- [ ] 3.2 Write `benchmarks/README.md`: the answers to D4 first, then the tables for every dataset and model, the shifts tried, what the benchmark can't say, versions, hardware, and how to repeat it. Verify every number against the output of `analyze.py`
-- [ ] 3.3 Say in `README.md` when each mode is worth it, and when to just retrain, with a link. **Agree on the wording with the user**
-- [ ] 3.4 Update `docs/design-notes.md` and `docs/openspec-brief.md`: change 6 built, and what is left before the first release. Verify that nothing left contradicts the results
+- [x] 3.1 Run 30 seeds of everything, and one seed alone for the seconds. Verify that no job failed or is missing
+- [x] 3.2 Write `benchmarks/README.md`: the answers to D4 first, then the tables for every dataset and model, the shifts tried, what the benchmark can't say, versions, hardware, and how to repeat it. Verify every number against the output of `analyze.py`
+- [x] 3.3 Say in `README.md` when each mode is worth it, and when to just retrain, with a link. **Agree on the wording with the user**
+- [x] 3.4 Update `docs/design-notes.md` and `docs/openspec-brief.md`: change 6 built, and what is left before the first release. Verify that nothing left contradicts the results

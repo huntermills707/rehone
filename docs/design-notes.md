@@ -50,6 +50,23 @@ on data where tuning matters, and includes "retrain the last config" as a
 baseline: that is the one to beat on speed and on noticing when a config has
 gone stale.
 
+### Second benchmark: when searching again is worth it
+
+`benchmarks/` in this repository, December 2026: 5 datasets, LightGBM and a small net, 8 later months, 30
+seeds, with the questions fixed in advance. Numbers and limits are in
+[benchmarks/README.md](../benchmarks/README.md).
+
+- **Synthetic data made to shift:** in the last three months, `warm` had 6.4% (LightGBM) and 8.7% (net) less loss
+  than the first config trained again.
+- **The other four datasets:** undecided for LightGBM, and 1.6% more loss for the net. Retraining is enough there.
+- **`warm` against `fresh`:** the same within 1%, for 76% and 91% of the training. The saving is smaller than
+  in the first benchmark.
+- **`greedy` against `fresh`:** within 1% is undecided, for 41% and 34% of the training. It falls behind when data shifts.
+- **`challenger` between `warm` and the first config** beat always using either.
+
+**Decided:** rehone doesn't measure drift. The user does, and chooses the mode. `greedy` is also for getting a new
+model out quickly while a longer search runs.
+
 ## Scope
 
 - **Decided:** public package, new repository, fresh OpenSpec. The template is

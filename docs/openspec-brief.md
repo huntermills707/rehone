@@ -1,18 +1,16 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 to 5 are built. Paste this
-to begin the next one:
-
-> Read `docs/openspec-brief.md` and `docs/design-notes.md`. Settle the open
-> questions for change 6 with me, then propose change 6 only. Don't write code.
+Input for planning rehone in a new session. Changes 1 to 6 are built, and no
+further one is planned. What is left before the first release is at the end.
 
 ## What we are building
 
 A small public Python package for repeated hyperparameter search on changing
 data. Sessions run `fresh`, `warm` (start from earlier configs, then search) or
 `greedy` (retrain earlier configs only). **The minimum promise is faster
-retraining, not better models:** a first benchmark found no accuracy gain, but
-about a third fewer boosting rounds for `warm` and half for `greedy`.
+retraining, not better models.** In the [benchmark](../benchmarks/README.md), `warm` matched
+`fresh` within 1% for 9 to 24% less training. `greedy` took about 60% less, and was worse where the data
+shifted. Where it didn't clearly shift, training the first config again was hard to beat.
 
 The reference is `../small_ml_hpo` (package `hpo_template`). Read it for
 behaviour and tests; port only what a change needs. It has about 4,300 lines of
@@ -43,7 +41,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 | 3b | `add-cv-search` | `CVSearch`, without pruning, in all three modes |
 | 4 | `add-challenger` | `challenger()` compares against an incumbent and returns the result |
 | 5 | `add-epoch-training` | skorch nets train epoch by epoch, and tests that need a GPU |
-| 6 | `add-benchmark` | Run before the first release; "retrain the last config" is the baseline to beat |
+| 6 | `add-benchmark` | When searching again is worth it, against training the first config again |
 
 The public API these changes build towards is in [api.md](api.md).
 
@@ -248,7 +246,17 @@ skipped:
 - A Ray cluster that has ended leaves its address in `ray_current_cluster`, and `ray.init()` then waits
   for it.
 
-## Open questions
+## Change 6: `add-benchmark`
 
-Possible improvements are in [backlog.md](backlog.md). None is left from changes 1 to 5.
-Before the first release, consider the test with several machines there.
+Scripts, questions and results are in [benchmarks/](../benchmarks/README.md), outside the package. What a later
+change needs to know:
+
+- **Every result holds a hash of the code** of rehone and the benchmark. `run.py` and `analyze.py` refuse to mix
+  versions, so a change to rehone means a full new run, about 18 hours.
+- **A single seed says little:** differences between arms vary by several % between seeds.
+
+## Before the first release
+
+- Run the whole suite and the GPU tests on a computer with two GPUs (see change 5).
+- Support more than one Ray minor version (see the design notes).
+- Consider the test with several machines in [backlog.md](backlog.md), which also holds other possible improvements.
