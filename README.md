@@ -88,7 +88,7 @@ rehone doesn't measure drift. Watch your data and the scores of the model in pro
 | First search, or the data has changed so much that you don't trust earlier configs | `fresh` |
 | The data may have drifted, and earlier configs are still a fair start | `warm`: as good as `fresh` in our benchmark, for 9 to 24% less training |
 | You need a new model soon | `greedy`: about 40% of the time of `fresh`. Ship it, and let a `warm` or `fresh` search look for a better one |
-| The data has hardly changed | No search: train the config you have again. It is the cheapest by far, and was hard to beat |
+| The data has hardly changed | `greedy` with `n_seeds=1`: retrains only the best config of the parent listed first, and records the session. A plain `fit` with that config is quicker still, and was hard to beat in the benchmark |
 
 **After any search, compare the new model with the old one,** as below. In the benchmark, that beat both
 always searching and always keeping the first config. Where the data shifted, the first config ended up 8 to
