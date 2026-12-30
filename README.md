@@ -16,6 +16,8 @@ pip install rehone lightgbm
 
 LightGBM is only there for the first example. rehone needs Python 3.11 or newer.
 
+**[Quick starts and documentation](https://huntermills707.github.io/rehone/):** complete scripts to copy, and the API.
+
 ## What to expect
 
 We retrained two small models every month, on five datasets ([benchmark](https://github.com/huntermills707/rehone/blob/main/benchmarks/README.md)):

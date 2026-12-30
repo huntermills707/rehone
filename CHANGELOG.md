@@ -16,3 +16,4 @@ The first release: repeated hyperparameter search for models that are retrained 
   warnings about it are a `StepTrainingWarning`.
 - **Runs on your machine by default.** `RayConfig` and `MLflowConfig` point it to a Ray cluster, storage and an
   MLflow server.
+- **Four quick starts** in `examples/`, and a [site](https://huntermills707.github.io/rehone/) with them and the API.
