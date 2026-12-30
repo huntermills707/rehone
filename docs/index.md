@@ -19,8 +19,8 @@ machine unless you say otherwise.
 pip install rehone
 ```
 
-rehone needs Python 3.11 or newer, and is tested on Linux. You also need the library of your model, such
-as LightGBM. The API may still change before version 1.0.
+rehone needs Python 3.11 to 3.14, as Ray doesn't support 3.15 yet, and is tested on Linux. You also need
+the library of your model, such as LightGBM. The API may still change before version 1.0.
 
 ## Quick starts
 

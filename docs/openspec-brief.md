@@ -287,8 +287,9 @@ It changed nothing in `src/`. What a later change needs to know:
 
 1. Update the lock file (`uv lock --upgrade`), and set the version and `CHANGELOG.md`.
 2. Run the whole suite and the GPU tests on a computer with two GPUs (see change 5).
-3. Install the wheel in a new environment outside the repository, and run a quick start there.
+3. Install the wheel in a new environment outside the repository, with a Python that Ray has wheels for, and run a
+   quick start there.
 4. Wait for CI on that commit, then tag it `v` and the version. `release.yml` publishes it to PyPI.
 
-The first release needs more, such as making the repository public: see "Workflow follow-up" in the tasks of
-`prepare-release`. Possible improvements are in the [backlog](backlog.md).
+The first release needs more, such as making the repository public: see "Workflow follow-up" in
+`openspec/changes/archive/2026-12-29-prepare-release/tasks.md`. Possible improvements are in the [backlog](backlog.md).
