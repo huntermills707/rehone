@@ -36,7 +36,7 @@ put in your own data.
 
 ## Read on
 
-- [Which mode?](which-mode.md) helps you choose between `fresh`, `warm` and `greedy`.
+- [Which mode?](no-such-page.md) helps you choose between `fresh`, `warm` and `greedy`.
 - [Public API](api.md) describes every class and parameter.
 - [The benchmark](benchmark.md) measures when searching again is worth it.
 - [The repository](https://github.com/huntermills707/rehone) has the source, the changelog and the place to
