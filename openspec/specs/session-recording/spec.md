@@ -134,3 +134,10 @@ session SHALL stay finished, and nothing SHALL be written to a model registry.
 #### Scenario: Compared twice
 - **WHEN** `challenger` is called again with other test data
 - **THEN** the session's run shows the values of the second comparison only
+
+### Requirement: Settings that don't affect the result
+The recorded settings SHALL NOT include `verbose`.
+
+#### Scenario: Search with progress
+- **WHEN** a search ran with `verbose=1`
+- **THEN** its run has no parameter `verbose`

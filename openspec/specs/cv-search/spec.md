@@ -142,3 +142,14 @@ describes.
 #### Scenario: Greedy
 - **WHEN** a greedy search with `cv=5` reuses 3 configs
 - **THEN** 3 trials run, each with 5 folds, and the best is refitted on all rows
+
+### Requirement: Progress and best trial over folds
+`CVSearch` SHALL take `verbose` and offer `best_index_`, both as for the holdout search.
+
+#### Scenario: Fold scores of the best config
+- **WHEN** a search with `cv=3` has finished, and one of its trials failed
+- **THEN** `split0_test_score` to `split2_test_score` at `best_index_` have `best_score_` as their mean
+
+#### Scenario: Quiet by default
+- **WHEN** a search runs without `verbose`
+- **THEN** Ray's progress of the trials is not printed
