@@ -16,7 +16,7 @@
 
 - [ ] 3.1 Add `.github/workflows/ci.yml` with the jobs of D1 and one that builds the package and runs `twine check --strict`. Verify on a pull request that all jobs pass, that only GPU tests are skipped in `test`, and that `lowest` prints Ray 2.55.0
 - [ ] 3.2 Run CI three times on the same commit, and fix tests that fail only sometimes. Verify that three runs in a row pass. **Stop and ask** if that needs a change in `src/`
-- [ ] 3.3 Add `.github/workflows/release.yml` (D5). Verify with `actionlint`, and by running its check of tag and version locally with a matching and a different tag. Publishing itself is tried in the follow-up
+- [x] 3.3 Add `.github/workflows/release.yml` (D5). Verify with `actionlint`, and by running its check of tag and version locally with a matching and a different tag. Publishing itself is tried in the follow-up
 
 ## 4. Release checks
 
@@ -40,5 +40,6 @@ For the user, in this order. If `src/`, `tests/` or a dependency changes on the 
   - `uv pip install -r pyproject.toml lightgbm`
   - `uv pip install --no-deps --default-index https://test.pypi.org/simple/ rehone==0.1.0.dev1`
   - `python <repository>/examples/monthly_retraining.py`, from an empty folder, as it writes `mlflow.db` there
+- On GitHub, create the environment `pypi` and allow only tags `v*` in it, so that no branch can publish.
 - On PyPI, register `release.yml` with the environment `pypi`. That doesn't reserve the name, so publish soon after.
 - Set the date in `CHANGELOG.md`, wait for CI, tag that commit `v0.1.0` and push the tag.
