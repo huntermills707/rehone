@@ -14,8 +14,8 @@
 
 ## 3. CI and release workflow
 
-- [ ] 3.1 Add `.github/workflows/ci.yml` with the jobs of D1 and one that builds the package and runs `twine check --strict`. Verify on a pull request that all jobs pass, that only GPU tests are skipped in `test`, and that `lowest` prints Ray 2.55.0
-- [ ] 3.2 Run CI three times on the same commit, and fix tests that fail only sometimes. Verify that three runs in a row pass. **Stop and ask** if that needs a change in `src/`
+- [x] 3.1 Add `.github/workflows/ci.yml` with the jobs of D1 and one that builds the package and runs `twine check --strict`. Verify on a pull request that all jobs pass, that only GPU tests are skipped in `test`, and that `lowest` prints Ray 2.55.0
+- [x] 3.2 Run CI three times on the same commit, and fix tests that fail only sometimes. Verify that three runs in a row pass. **Stop and ask** if that needs a change in `src/`
 - [x] 3.3 Add `.github/workflows/release.yml` (D5). Verify with `actionlint`, and by running its check of tag and version locally with a matching and a different tag. Publishing itself is tried in the follow-up
 
 ## 4. Release checks
