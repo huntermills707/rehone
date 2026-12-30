@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the run before it
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: true
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked --all-groups
+      - run: uv pip list
+      # Only the GPU tests may be skipped. -rs lists them.
+      - run: uv run --no-sync pytest -rs --durations=20
+
+  # The lowest versions that pyproject.toml allows, without model libraries
+  lowest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: true
+          python-version: "3.11"
+          cache-suffix: lowest
+      # The dependencies on their own, so that they count as direct and get their lowest versions
+      - run: |
+          uv venv
+          uv pip install --resolution lowest-direct -r pyproject.toml
+          uv pip install --no-deps -e .
+          uv pip install pytest
+      - run: uv pip list
+      - run: uv run --no-sync pytest -rs --durations=20
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: true
+      - run: uv build
+      - run: uvx twine check --strict dist/*

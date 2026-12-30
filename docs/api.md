@@ -1,21 +1,14 @@
 # Public API
 
-What the finished package looks like to a user. Each change fills in its part; a
-change that needs something different updates this page first.
+| Name | For |
+|---|---|
+| `HoldoutSearch`, `CVSearch` | Searching, with one validation split or cross-validated |
+| `challenger`, a method of both searches | Comparing with an incumbent |
+| `find_sessions` | Finding earlier sessions to start from |
+| `MLflowConfig`, `RayConfig` | Where things run and are stored |
+| `Resume`, `check_steps`, `StepTrainingWarning` | Training in steps |
 
-**Decided:** everything here, except values marked `?`, which the change that
-adds them settles. Everything here is built.
-
-| Name | For | Added by |
-|---|---|---|
-| `Resume`, `check_steps`, `StepTrainingWarning` | Training in steps | `add-step-training` |
-| `HoldoutSearch`, `MLflowConfig`, `RayConfig` | Searching | `add-fresh-search` |
-| `find_sessions` | Finding parents | `add-warm-and-greedy` |
-| `CVSearch` | Cross-validated search | `add-cv-search` |
-| `challenger`, a method of both searches | Comparing with an incumbent | `add-challenger` |
-
-All but the method are imported from `rehone`. The training loop, `train_steps`, is internal,
-and stays so: nobody has asked for it.
+All but the method are imported from `rehone`.
 
 ## HoldoutSearch
 

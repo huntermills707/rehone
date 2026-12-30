@@ -1,18 +1,33 @@
 # rehone
 
-Repeated hyperparameter search for models that are retrained as their data
-changes. Each session can start from what earlier sessions learned:
+Hyperparameter search for models that you retrain as their data changes. Instead of
+starting from nothing every time, a search can start from the best configs of earlier ones:
 
 - `fresh`: a new search
-- `warm`: re-evaluate the best earlier configs on today's data, then search on
+- `warm`: retrain the best earlier configs on today's data, then search on
 - `greedy`: retrain only the best earlier configs
 
-An sklearn-style interface over Ray Tune, Optuna and MLflow.
+Afterwards, `challenger` compares the new model with the one it would replace. The interface
+follows scikit-learn. Ray Tune runs the trials, Optuna picks the configs and MLflow records them.
 
-**Status: early.** All three work with `HoldoutSearch` and `CVSearch`, and `challenger`
-compares the result with the model it would replace; there is no release yet. The plan is in [docs/openspec-brief.md](docs/openspec-brief.md), the reasoning in
-[docs/design-notes.md](docs/design-notes.md) and the target API in
-[docs/api.md](docs/api.md).
+```sh
+pip install rehone lightgbm
+```
+
+LightGBM is only there for the first example. rehone needs Python 3.11 or newer.
+
+## What to expect
+
+We retrained two small models every month, on five datasets ([benchmark](https://github.com/huntermills707/rehone/blob/main/benchmarks/README.md)):
+
+- **`greedy` is quick:** it took about 40% of the time of `fresh`. Where the data shifted, its
+  models were 4 to 5% worse.
+- **`warm` was as good as `fresh`, but hardly faster:** it took 8 to 13% fewer seconds.
+- **Comparing the new model with the old one pays:** keeping the better of the two beat both
+  always searching and never searching again.
+
+**Not tested:** Ray clusters of several machines, macOS and Windows. The API may still change
+before version 1.0; the [changelog](https://github.com/huntermills707/rehone/blob/main/CHANGELOG.md) will say so.
 
 ## Searching
 
@@ -38,7 +53,7 @@ rows, in the order given, without shuffling: right for rows sorted by time, wron
 rows sorted by class. `validation` also takes another fraction or any sklearn splitter
 with one split, such as `ShuffleSplit(n_splits=1)` or, for groups,
 `GroupShuffleSplit(n_splits=1)`. See
-[Validation and groups](docs/api.md#validation-and-groups).
+[Validation and groups](https://github.com/huntermills707/rehone/blob/main/docs/api.md#validation-and-groups).
 
 ## Retraining
 
@@ -76,7 +91,7 @@ Without pruning, models that train through `partial_fit`, such as `SGDClassifier
 their own `fit`. In `greedy` they may therefore train another number of passes than
 before; `enable_pruning=True` avoids that.
 
-See [Starting from earlier sessions](docs/api.md#starting-from-earlier-sessions) for how
+See [Starting from earlier sessions](https://github.com/huntermills707/rehone/blob/main/docs/api.md#starting-from-earlier-sessions) for how
 configs are chosen.
 
 ### Which mode?
@@ -90,11 +105,12 @@ rehone doesn't measure drift. Watch your data and the scores of the model in pro
 | You need a new model soon | `greedy`: about 40% of the time of `fresh`. Ship it, and let a `warm` or `fresh` search look for a better one |
 | The data has hardly changed | `greedy` with `n_seeds=1`: retrains only the best config of the parent listed first, and records the session. A plain `fit` with that config is quicker still, and was hard to beat in the benchmark |
 
-**After any search, compare the new model with the old one,** as below. In the benchmark, that beat both
+**After any search, compare the new model with the old one:** see
+[Comparing with an incumbent](https://github.com/huntermills707/rehone/blob/main/docs/api.md#comparing-with-an-incumbent). In the benchmark, that beat both
 always searching and always keeping the first config. Where the data shifted, the first config ended up 8 to
 10% worse than a new search, and `greedy` was 4 to 5% worse on average.
 
-These are five datasets and two small models: [benchmarks/README.md](benchmarks/README.md) has the numbers and
+These are five datasets and two small models: [benchmarks/README.md](https://github.com/huntermills707/rehone/blob/main/benchmarks/README.md) has the numbers and
 their limits.
 
 ## Is the new model better?
@@ -118,7 +134,7 @@ config you use first. To compare with the model in production itself, pass it:
 **On few test rows the gain is mostly noise:** with 200 rows, a random forest came out ahead of
 an equal one 41% of the time, sometimes by 2 points of accuracy. The comparison is recorded in
 MLflow; deploying is up to you. See
-[Comparing with an incumbent](docs/api.md#comparing-with-an-incumbent).
+[Comparing with an incumbent](https://github.com/huntermills707/rehone/blob/main/docs/api.md#comparing-with-an-incumbent).
 
 ## Small data
 
@@ -149,7 +165,7 @@ parents of the other. What to know:
 - **The best score is too optimistic,** as the best of many. Hold back some rows from the
   search, and judge `best_estimator_` on those.
 
-See [CVSearch](docs/api.md#cvsearch).
+See [CVSearch](https://github.com/huntermills707/rehone/blob/main/docs/api.md#cvsearch).
 
 ## Neural nets
 
@@ -166,13 +182,15 @@ search = HoldoutSearch(net, {"lr": FloatDistribution(0.001, 0.5, log=True)},
 search.fit(X.astype("float32"), y)
 ```
 
+- **Install** `skorch` and `"torch<2.16"`: skorch 1.4.0 can't load what it saves with torch 2.16
+  unless the net is told to.
 - **Put the module in a file,** not in the script or notebook that calls `fit`, or the net can't come
   back from Ray's processes. rehone checks that before the first trial.
 - **`train_split=None`** trains on all rows. Otherwise skorch holds back 20% of them.
 - **Set `grace_period`** lower than the default of 10 epochs.
 - **On a GPU:** set `device="cuda"` on the net, and pass `resources_per_trial={"gpu": 1}`.
 
-See [Neural nets](docs/api.md#neural-nets) for seeds, callbacks and early stopping.
+See [Neural nets](https://github.com/huntermills707/rehone/blob/main/docs/api.md#neural-nets) for seeds, callbacks and early stopping.
 
 ## Training in steps
 
@@ -187,7 +205,7 @@ Anything else gets one plain `fit` and is never stopped early, with a warning.
   `compute_class_weight` gives them. LightGBM is not affected.
 - Classifiers with several output columns, except `MLPClassifier`. Ordinary multiclass works.
 
-See the [backlog](docs/backlog.md) for what could change.
+See the [backlog](https://github.com/huntermills707/rehone/blob/main/docs/backlog.md) for what could change.
 
 **Another library** takes one line, if its `fit` can continue from an earlier
 model. Name the parameter for how many steps to train, and the `fit` argument
@@ -209,7 +227,7 @@ print(check_steps(OtherBooster(), X, y, steps=steps))
 ```
 
 A library that needs more than this, such as CatBoost, takes a small adapter
-object: see [docs/api.md](docs/api.md#training-in-steps).
+object: see [docs/api.md](https://github.com/huntermills707/rehone/blob/main/docs/api.md#training-in-steps).
 
 **LightGBM with random draws** (row or column sampling, `extra_trees`, GOSS, DART
 or quantized gradients) gives a different model when trained in chunks, because
