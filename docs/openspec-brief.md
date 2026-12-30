@@ -1,6 +1,6 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 to 6 are built, and no
+Input for planning rehone in a new session. Changes 1 to 7 are built, and no
 further one is planned. What is left before the first release is at the end.
 
 ## What we are building
@@ -42,6 +42,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 | 4 | `add-challenger` | `challenger()` compares against an incumbent and returns the result |
 | 5 | `add-epoch-training` | skorch nets train epoch by epoch, and tests that need a GPU |
 | 6 | `add-benchmark` | When searching again is worth it, against training the first config again |
+| 7 | `add-docs-site` | Four quick starts that are tested as a user runs them, and a site |
 
 The public API these changes build towards is in [api.md](api.md).
 
@@ -254,6 +255,20 @@ change needs to know:
 - **Every result holds a hash of the code** of rehone and the benchmark. `run.py` and `analyze.py` refuse to mix
   versions, so a change to rehone means a full new run, about 18 hours.
 - **A single seed says little:** differences between arms vary by several % between seeds.
+
+## Change 7: `add-docs-site`
+
+Part of the way to the first release, next to `prepare-release`. It changed nothing in `src/`. What a later
+change needs to know:
+
+- **Each text and example exists once.** The pages in `docs/quickstarts/` include the scripts from `examples/`, and
+  "Which mode?" and the benchmark come from `README.md` and `benchmarks/README.md`. "Which mode?" is cut out between two
+  headings of `README.md`: rename one, and the build fails.
+- **A new script needs a page and a test,** or `tests/test_examples.py` fails. A new page in `docs/` needs a place in a
+  menu of `docs/index.md`, or in `exclude_patterns` of `docs/conf.py` if it is internal.
+- **Build the site** with `uv run --only-group docs sphinx-build -W docs docs/_build`. `docs.yml` publishes it from
+  `main`, but only once the repository is public.
+- **What was awkward to use** is in the [backlog](backlog.md).
 
 ## Before the first release
 

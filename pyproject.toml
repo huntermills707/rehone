@@ -29,7 +29,7 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/huntermills707/rehone"
-Documentation = "https://github.com/huntermills707/rehone/blob/main/docs/api.md"
+Documentation = "https://huntermills707.github.io/rehone/"
 Issues = "https://github.com/huntermills707/rehone/issues"
 
 [dependency-groups]
