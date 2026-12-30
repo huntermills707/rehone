@@ -24,9 +24,9 @@ Write the test first in groups 1 to 3, and see it fail.
 
 ## 5. Checks
 
-- [ ] 5.1 Have a Claude subagent and Kimi review the diff independently. Fix valid findings and repeat until neither has a valid blocker or important one. **Stop and ask** if a finding would change a decision above, or how models train
-- [ ] 5.2 Run the whole suite here, and with `tests/test_gpu.py` on the computer with two GPUs. Verify that all pass and that no GPU test was skipped
-- [ ] 5.3 Build the wheel, install it with LightGBM in a new environment outside the repository, and run `examples/monthly_retraining.py` there. Verify that it finishes, and prints fewer than 100 lines
+- [x] 5.1 Have a Claude subagent and Kimi review the diff independently. Fix valid findings and repeat until neither has a valid blocker or important one. **Stop and ask** if a finding would change a decision above, or how models train
+- [x] 5.2 Run the whole suite here, and with `tests/test_gpu.py` on the computer with two GPUs. Verify that all pass and that no GPU test was skipped
+- [x] 5.3 Build the wheel, install it with LightGBM in a new environment outside the repository, and run `examples/monthly_retraining.py` there. Verify that it finishes, and prints fewer than 100 lines
 - [ ] 5.4 Open a pull request that lists the rejected findings and why. Verify that CI passes
 
 ## Workflow follow-up
