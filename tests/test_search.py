@@ -1,5 +1,6 @@
 """Whole searches on Ray."""
 
+import re
 import threading
 import warnings
 
@@ -28,6 +29,7 @@ RNG = np.random.default_rng(0)
 X = RNG.normal(size=(400, 3))
 Y = (X[:, 0] > 0).astype(int)
 SPACE = {"final": Float(0, 1)}
+FIRST_FAILS = 2  # a seed whose first config has fail=True
 
 pytestmark = pytest.mark.usefixtures("ray_cluster", "store")
 
@@ -91,6 +93,7 @@ def test_results():
     assert best.params == search.best_params_
     assert best.mean_test_score == search.best_score_ == (
         completed.mean_test_score.max())
+    assert best.Index == search.best_index_
     assert len(search.best_estimator_.X_) == 400
     assert search.best_estimator_.steps_ == 60
 
@@ -128,6 +131,42 @@ def test_some_trials_fail():
     assert str(warning.message).startswith(f"{failed} of 8 trials failed")
     assert not search.best_params_["fail"]
     assert set(outcomes) == {"completed", "failed"} or "pruned" in outcomes
+
+
+def test_best_index_when_the_first_trial_failed():
+    with pytest.warns(FitFailedWarning):
+        search = scripted({"fail": Choice([True, False]), **SPACE}, n_trials=8,
+                          max_concurrent_trials=1, enable_pruning=False,
+                          random_state=FIRST_FAILS)
+    results, best = search.cv_results_, search.best_index_
+    assert results["outcome"][0] == "failed"
+    assert type(best) is int
+    assert results["params"][best] == search.best_params_
+    assert results["mean_test_score"][best] == search.best_score_
+    assert results["rank_test_score"][best] == 1
+
+
+def test_best_index_of_equal_trials_is_the_first():
+    search = scripted({"n_jobs": Int(1, 100)}, enable_pruning=False)
+    assert search.best_index_ == 0
+    assert search.best_params_ == search.cv_results_["params"][0]
+
+
+def test_quiet_by_default(capfd):
+    scripted(n_trials=2)
+    output = capfd.readouterr().out  # warnings of a slow Ray go to stderr
+    assert "Ray storage path: " in output
+    assert "trial_" not in output  # Ray's name of every trial
+    assert "Trial status" not in output
+
+
+@pytest.mark.parametrize("verbose", [np.int64(1), 2])
+def test_progress_on_request(verbose, capfd):
+    scripted(n_trials=2, verbose=verbose)
+    output = capfd.readouterr().out
+    assert len(re.findall(r"trial_\w+ started", output)) == 2
+    assert len(re.findall(r"trial_\w+ completed", output)) == 2
+    assert ("finished iteration" in output) == (verbose == 2)
 
 
 def test_all_trials_fail():

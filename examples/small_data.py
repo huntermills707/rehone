@@ -1,6 +1,5 @@
 """Score every config by cross-validation, for data too small for one split."""
 
-import numpy as np
 from optuna.distributions import FloatDistribution, IntDistribution
 from sklearn.datasets import make_classification
 from sklearn.ensemble import RandomForestClassifier
@@ -26,7 +25,7 @@ search = CVSearch(RandomForestClassifier(random_state=0),
 search.fit(X_train, y_train)
 
 results = search.cv_results_
-best = np.nanargmin(results["rank_test_score"])  # a failed trial has no rank
+best = search.best_index_
 print("\nBest config:", search.best_params_)
 print("Its score in each fold:",
       " ".join(f"{results[f'split{fold}_test_score'][best]:.3f}"

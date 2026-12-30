@@ -33,20 +33,20 @@ fresh.fit(X, y)
 
 # Month 2: retrain the 3 best configs on the new data, then try 5 new ones.
 # Use more trials here too: a search learns from its results only after 10
-# trials, and new configs before that are random.
-# `find_sessions` lists all searches recorded here, newest first. If you search for
-# several models, give each a `data_label`, here and in the searches.
+# trials, the 3 included, and new configs before that are random.
+# `find_sessions` lists the searches for this type of model, newest first. If you
+# train it for several targets, give each a `data_label`, here and in the searches.
 X, y = load_month(2)
-warm = HoldoutSearch(model, space, mode="warm", parents=find_sessions()[:1],
-                     n_seeds=3, n_trials=8)
+warm = HoldoutSearch(model, space, mode="warm", n_seeds=3, n_trials=8,
+                     parents=find_sessions(estimator=model)[:1])
 warm.fit(X, y)
 
 # Month 3: only retrain the 3 best configs of the last two sessions. The newest
 # rows are held back, to compare models on rows that neither has seen.
 X, y = load_month(3)
 X_train, y_train, X_test, y_test = X[:3000], y[:3000], X[3000:], y[3000:]
-greedy = HoldoutSearch(model, space, mode="greedy",
-                       parents=find_sessions()[:2], n_seeds=3)
+greedy = HoldoutSearch(model, space, mode="greedy", n_seeds=3,
+                       parents=find_sessions(estimator=model)[:2])
 greedy.fit(X_train, y_train)
 
 # Is the best config of month 3 better than that of month 2? Both are trained

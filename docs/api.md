@@ -33,6 +33,7 @@ HoldoutSearch(
     # Trials
     resources_per_trial=None,     # {"cpu": 2, "gpu": 1}; None = 1 CPU (see below)
     max_concurrent_trials=4,
+    verbose=0,                    # 1 shows Ray's progress, 2 more of it
     # Where
     mlflow_config=None,
     ray_config=None,
@@ -49,10 +50,18 @@ HoldoutSearch(
   `challenger(X_test, y_test, incumbent=None, min_gain=0.0)`: see
   [Comparing with an incumbent](#comparing-with-an-incumbent).
 - **After `fit`:** `best_params_`, `best_score_`, `best_estimator_`,
-  `cv_results_`, `run_id_`. There is no `search.predict`; use `best_estimator_`.
+  `best_index_`, `cv_results_`, `run_id_`. There is no `search.predict`; use `best_estimator_`.
 - **`cv_results_`** has one entry per trial: `params`, `mean_test_score` and
   `rank_test_score` as in sklearn, plus `outcome` (`completed`, `pruned` or `failed`),
-  `steps` and `last_score`. Only completed trials have a score and a rank.
+  `steps` and `last_score`. Only completed trials have a score and a rank. What is unknown
+  is NaN, so `steps` holds decimals: 30 epochs are `30.0`.
+- **`best_index_`** is the best trial's position in `cv_results_`, such as
+  `search.cv_results_["steps"][search.best_index_]`.
+- **Following a long search:** by default, `fit` prints where things are stored, a few lines
+  as Ray and MLflow start, and then only trials that fail and what your model prints itself.
+  LightGBM is quiet with `verbose=-1` on the model. `verbose=1` on the search shows each trial as
+  it starts and ends, or in a notebook only a status table. Or look at the session in MLflow,
+  where each trial appears when it ends.
 - **Threads:** a model whose `n_jobs` is unset uses the CPUs its trial reserved, so one
   by default. That includes the final fit on all rows. Reserve more with
   `resources_per_trial={"cpu": 4}`.
@@ -84,7 +93,11 @@ scores are only used to rank them.
   parent listed first goes first. The same config is used once.
 - **Fewer than `n_seeds`** usable configs give a warning. None at all is an error. With
   pruning, a search of 30 trials may complete only one or two, so name several parents, or
-  search with `enable_pruning=False`, to have more to choose from.
+  search with `enable_pruning=False`, to have more to choose from. The latter has to be set on
+  the search *before* the one that reuses its configs.
+- **Short `warm` searches:** configs are random until `n_startup_trials` trials, by default 10,
+  have ended, and reused ones count. So a search of 10 trials or fewer tries only random new
+  configs. Use more trials, or lower `n_startup_trials`.
 - **Outside the current space:** a config with such a value is skipped for the next best,
   with a warning.
 - **Added parameters** take the estimator's own value, which must be set and lie in the
@@ -159,6 +172,7 @@ CVSearch(
     # Trials
     resources_per_trial=None,     # {"cpu": 2, "gpu": 1}; None = 1 CPU
     max_concurrent_trials=4,
+    verbose=0,                    # 1 shows Ray's progress, 2 more of it
     # Where
     mlflow_config=None,
     ray_config=None,
@@ -182,7 +196,7 @@ What it shares with `HoldoutSearch` means the same there. What differs:
 - **`cv_results_`** has one entry per trial, named as in sklearn: `params`,
   `mean_test_score`, `std_test_score`, `rank_test_score` and `split0_test_score`,
   `split1_test_score` and so on, plus `outcome` (`completed` or `failed`). There is no
-  `steps` or `last_score`.
+  `steps` or `last_score`. `best_index_` is the best trial's position there too.
 - **A fold that fails fails its trial,** which then has no scores at all. The mean of the
   other folds would compare configs on different rows.
 - **`best_score_`** is the best mean. `best_estimator_` is that config trained once more on
@@ -370,12 +384,20 @@ RayConfig(address=None, storage_path=None)
 ## find_sessions
 
 ```python
-find_sessions(mlflow_config=None, data_label=None)   # run IDs, newest first
+find_sessions(mlflow_config=None, data_label=None, estimator=None)   # run IDs, newest first
 ```
 
 It lists the finished sessions in the experiment that a search with this config would
 record to, and writes nothing to it. `artifact_location` is ignored. An experiment that
 doesn't exist gives an empty list. Parents are always passed to a search explicitly.
+
+If you search for several models in one experiment, tell their sessions apart:
+
+- **`estimator=model`** lists only sessions that searched the same type of model, whatever its
+  settings. A pipeline needs the same stages, by name and type.
+- **`data_label="churn"`** lists only sessions with that label, which you gave to the search. You
+  need it when the types are the same: the same kind of model for two targets, or skorch nets with
+  different modules.
 
 ## Training in steps
 

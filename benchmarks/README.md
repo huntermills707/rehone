@@ -247,3 +247,5 @@ python benchmarks/analyze.py SECONDS --seeds 1 --seconds
 - **Computer:** Intel Xeon E5-1650 v3 (12 threads), 31 GB of memory, Ubuntu 24.04. No GPU was used.
 - **Versions:** rehone at commit `666cf96`, Python 3.13.18, Ray 2.61.0, Optuna 5.1.0, MLflow 3.19.0,
   scikit-learn 1.10.0, LightGBM 4.7.0, torch 2.15.0, skorch 1.4.0, NumPy 2.5.5.
+- **Since then,** `smooth-first-use` changed what a search prints and how sessions are found, not how models are
+  trained or configs are chosen. `analyze.py` still refuses to mix these results with new ones, as the code differs.

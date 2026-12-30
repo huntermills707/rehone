@@ -110,7 +110,7 @@ search.challenger(X_test, y_test)
 - **Keep:** `fit(X, y)`, `best_params_`, `best_estimator_`, `cv_results_`,
   pipelines, sklearn scorers, `model__learning_rate` names. The estimator also
   tells a warm start whether the model has changed.
-- **Decided:** 20 constructor parameters instead of 32, with the MLflow and Ray
+- **Decided:** 21 constructor parameters instead of 32, with the MLflow and Ray
   locations in two config objects. See [api.md](api.md).
 - **Decided:** no `policy` parameter, as it was for promotion. `gamma` and
   `param_defaults` were left out of `add-warm-and-greedy`; see the
@@ -252,7 +252,7 @@ Ray, and the user's estimator or hook places its own model.
 
 - **Decided:** parents are named explicitly, which keeps development runs on
   sample data apart from real ones.
-- **Decided:** `find_sessions(mlflow_config, data_label=...)` returns run IDs.
+- **Decided:** `find_sessions(mlflow_config, data_label=..., estimator=...)` returns run IDs.
 - **Decided:** session size doesn't count, so the best of a 4-trial session ranks as
   high as the best of a 200-trial session. A good config is worth using wherever it
   was found, and a poor session can be left out of `parents`.

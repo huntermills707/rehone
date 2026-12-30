@@ -150,13 +150,15 @@ class _Search(BaseEstimator):
                     n_startup_trials=self.n_startup_trials,
                     seed=self.random_state,
                     max_concurrent_trials=int(self.max_concurrent_trials),
-                    pruning=pruning, storage_path=storage.value,
+                    pruning=pruning, verbose=int(self.verbose),
+                    storage_path=storage.value,
                     name=f"rehone-{session.run_id}", on_end=session.add)
                 self._warn(messages, given)
                 best = _best(trials)
                 session.add_best(best)
                 fitted = _trials.refit(fetch, best.config, resources)
 
+        self.best_index_ = next(i for i, t in enumerate(trials) if t is best)
         self.best_params_ = best.config
         self.best_score_ = best.score
         self.best_estimator_ = fitted
@@ -293,6 +295,9 @@ class _Search(BaseEstimator):
                 isinstance(seed, numbers.Integral) and 0 <= seed < 2**32):
             raise ValueError("random_state must be None or a whole number from "
                              f"0 to 2**32 - 1, got {seed!r}")
+        if not isinstance(self.verbose, numbers.Integral) or not (
+                0 <= self.verbose <= 2):
+            raise ValueError(f"verbose must be 0, 1 or 2, got {self.verbose!r}")
 
     def _check_parents(self):
         mode, parents = self.mode, self.parents
@@ -359,7 +364,7 @@ class _Search(BaseEstimator):
 
         settings = self.get_params(deep=False)
         for name in ("param_distributions", "mlflow_config", "ray_config",
-                     "data_label", "parents"):
+                     "data_label", "parents", "verbose"):
             del settings[name]
         if options is not None:
             settings["enable_pruning"] = options["enable_pruning"]
@@ -439,6 +444,10 @@ class HoldoutSearch(_Search):
         such as with ``device="cuda"``.
     max_concurrent_trials : int
         How many trials may run at once.
+    verbose : {0, 1, 2}
+        How much of Ray's progress to print. 0 prints none, except for trials
+        that fail. 1 shows each trial as it starts and ends, or only a status
+        table in a notebook, and 2 shows more.
     mlflow_config : MLflowConfig, optional
         Where sessions are recorded.
     ray_config : RayConfig, optional
@@ -470,6 +479,8 @@ class HoldoutSearch(_Search):
 
     Attributes
     ----------
+    best_index_ : int
+        The position in ``cv_results_`` of the trial that gave ``best_params_``.
     best_params_ : dict
         The config with the highest score among trials that trained to full
         length.
@@ -502,7 +513,7 @@ class HoldoutSearch(_Search):
                  n_startup_trials=10, scoring=None, validation=0.2,
                  random_state=None, max_iter=1000, enable_pruning=None,
                  steps=None, grace_period=10, reduction_factor=3,
-                 resources_per_trial=None, max_concurrent_trials=4,
+                 resources_per_trial=None, max_concurrent_trials=4, verbose=0,
                  mlflow_config=None, ray_config=None, data_label=None,
                  mode="fresh", parents=(), n_seeds=5):
         self.estimator = estimator
@@ -519,6 +530,7 @@ class HoldoutSearch(_Search):
         self.reduction_factor = reduction_factor
         self.resources_per_trial = resources_per_trial
         self.max_concurrent_trials = max_concurrent_trials
+        self.verbose = verbose
         self.mlflow_config = mlflow_config
         self.ray_config = ray_config
         self.data_label = data_label
@@ -605,6 +617,10 @@ class CVSearch(_Search):
         such as with ``device="cuda"``.
     max_concurrent_trials : int
         How many trials may run at once.
+    verbose : {0, 1, 2}
+        How much of Ray's progress to print. 0 prints none, except for trials
+        that fail. 1 shows each trial as it starts and ends, or only a status
+        table in a notebook, and 2 shows more.
     mlflow_config : MLflowConfig, optional
         Where sessions are recorded.
     ray_config : RayConfig, optional
@@ -632,6 +648,8 @@ class CVSearch(_Search):
 
     Attributes
     ----------
+    best_index_ : int
+        The position in ``cv_results_`` of the trial that gave ``best_params_``.
     best_params_ : dict
         The config with the highest mean score.
     best_score_ : float
@@ -658,7 +676,7 @@ class CVSearch(_Search):
 
     def __init__(self, estimator, param_distributions, *, n_trials=30,
                  n_startup_trials=10, scoring=None, cv=5, random_state=None,
-                 resources_per_trial=None, max_concurrent_trials=4,
+                 resources_per_trial=None, max_concurrent_trials=4, verbose=0,
                  mlflow_config=None, ray_config=None, data_label=None,
                  mode="fresh", parents=(), n_seeds=5):
         self.estimator = estimator
@@ -670,6 +688,7 @@ class CVSearch(_Search):
         self.random_state = random_state
         self.resources_per_trial = resources_per_trial
         self.max_concurrent_trials = max_concurrent_trials
+        self.verbose = verbose
         self.mlflow_config = mlflow_config
         self.ray_config = ray_config
         self.data_label = data_label

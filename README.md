@@ -65,18 +65,21 @@ When the data has changed, start from what earlier sessions found:
 ```python
 from rehone import find_sessions
 
-parents = find_sessions()[:3]       # run IDs, newest first
+model = LGBMClassifier(n_estimators=300)
+parents = find_sessions(estimator=model)[:3]   # run IDs, newest first
 
 # Up to 5 of the best earlier configs, then new ones: 20 in total
-warm = HoldoutSearch(LGBMClassifier(n_estimators=300), space, mode="warm",
-                     parents=parents, n_seeds=5, n_trials=20)
+warm = HoldoutSearch(model, space, mode="warm", parents=parents, n_seeds=5,
+                     n_trials=20)
 warm.fit(X_new, y_new)
 
 # Up to 3 of the best earlier configs, nothing else
-greedy = HoldoutSearch(LGBMClassifier(n_estimators=300), space, mode="greedy",
-                       parents=parents, n_seeds=3)
+greedy = HoldoutSearch(model, space, mode="greedy", parents=parents, n_seeds=3)
 greedy.fit(X_new, y_new)
 ```
+
+`find_sessions(estimator=model)` lists the sessions for this type of model. If you train the same
+type for several targets, also give each search a `data_label`, and pass it to `find_sessions`.
 
 Earlier configs are trained and scored again on the new data. The search space may have
 changed: a config that no longer fits is skipped, and an added parameter takes the
@@ -88,7 +91,8 @@ off for `greedy`. `enable_pruning` overrides this in every mode.
 **Only trials that completed can be reused**, and with pruning few do: a search of 30
 trials may complete only one or two. A warning says when there are fewer than `n_seeds`.
 To have more to choose from, name several parents, or set `enable_pruning=False` on the
-searches you want to start from later, which then take longer.
+searches you want to start from later, which then take longer. A `warm` search of 10 trials
+or fewer tries only random new configs next to the earlier ones, so use more.
 
 Without pruning, models that train through `partial_fit`, such as `SGDClassifier`, use
 their own `fit`. In `greedy` they may therefore train another number of passes than

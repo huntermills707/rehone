@@ -12,7 +12,8 @@ pip install rehone lightgbm
 
 ## What to notice
 
-- **The result comes last.** Ray prints the progress of every search first, several hundred lines in all.
+- **A search prints little while it runs.** To follow a long one, set `verbose=1`, which shows Ray's progress, or
+  look at the session in MLflow, where each trial appears when it ends.
 - **Month 3 trained only three configs,** the best of the two earlier sessions, and none is new.
 - **"The earlier config" is a normal outcome.** `challenger` only prefers the new config if it gains more than
   `min_gain`. If the best config is still the same one, the gain is 0.
@@ -38,6 +39,10 @@ change that.
 In practice, each month is a script of its own.
 
 - **Replace `load_month`** with your data, sorted by time, and use more trials.
+- **Think one month ahead:** only trials that completed can be reused, and by default most are stopped early. Set
+  `enable_pruning=False` on searches to start from later, as in month 1, or name several parents.
+- **Several models in one place:** `find_sessions(estimator=model)` tells different types apart. For the same type,
+  such as one model per product, give every search a `data_label` and pass it to `find_sessions` too.
 - **Choose a mode:** [Which mode?](../which-mode.md) helps you decide between `warm` and `greedy`.
 - **Note which session's config you deployed:** `greedy.run_id_` if the new one won, else
   `result.parent_run_id`. List it first in `parents` next month, as `challenger` compares with the best config

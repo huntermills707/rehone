@@ -148,6 +148,16 @@ def test_one_fold_fails():
     assert (best.rows_, best.n_jobs_, best.n_jobs) == (400, 2, None)
     assert best.final == search.best_params_["final"]
     assert search.best_score_ == pytest.approx(best.final)
+    row = table.loc[search.best_index_]
+    folds = [row[f"split{i}_test_score"] for i in range(5)]
+    assert np.mean(folds) == pytest.approx(search.best_score_)
+
+
+def test_quiet_by_default(capfd):
+    fit(FailsInFold(), {"final": Float(0, 1)}, ROWS, n_trials=2)
+    assert "trial_" not in capfd.readouterr().out
+    fit(FailsInFold(), {"final": Float(0, 1)}, ROWS, n_trials=2, verbose=1)
+    assert "trial_" in capfd.readouterr().out
 
 
 def test_every_trial_fails():

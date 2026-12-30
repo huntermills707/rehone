@@ -33,7 +33,7 @@ class Seed(NamedTuple):
     parent: str  # the run ID
 
 
-def find_sessions(mlflow_config=None, data_label=None):
+def find_sessions(mlflow_config=None, data_label=None, estimator=None):
     """List earlier sessions, for the ``parents`` of a search.
 
     Only finished sessions, in the experiment that a search with this config
@@ -45,6 +45,11 @@ def find_sessions(mlflow_config=None, data_label=None):
         Where the sessions were recorded. ``artifact_location`` is ignored.
     data_label : str, optional
         List only sessions with this label.
+    estimator : estimator or Pipeline, optional
+        List only sessions that searched this type of model, whatever its
+        settings. A pipeline needs the same stages, by name and type. Sessions
+        for another target or another net's module can have the same type: tell
+        those apart by ``data_label``.
 
     Returns
     -------
@@ -58,7 +63,13 @@ def find_sessions(mlflow_config=None, data_label=None):
         parents = find_sessions(data_label="prod")[:3]
         HoldoutSearch(model, space, mode="warm", parents=parents).fit(X, y)
     """
+    if estimator is not None and (isinstance(estimator, type)
+                                  or not hasattr(estimator, "get_params")):
+        raise ValueError("estimator must be a model, such as LGBMClassifier(), "
+                         f"got {estimator!r}")
     from mlflow.tracking import MlflowClient
+
+    from rehone import _recording
 
     config = mlflow_config or _locations.MLflowConfig()
     client = MlflowClient(_locations.tracking(config).value)
@@ -73,9 +84,14 @@ def find_sessions(mlflow_config=None, data_label=None):
             order_by=["attributes.start_time DESC"], page_token=token)
         runs += page
         token = page.token or ""
+    wanted = {}
+    if data_label is not None:
+        wanted["rehone.data_label"] = str(data_label)
+    if estimator is not None:
+        wanted["rehone.model_type"] = _recording.model_type(estimator)
     # Compared here, as a label may hold quotes
-    return [run.info.run_id for run in runs if data_label is None
-            or run.data.tags.get("rehone.data_label") == str(data_label)]
+    return [run.info.run_id for run in runs
+            if wanted.items() <= run.data.tags.items()]
 
 
 def read_parents(run_ids, server, model_type):
