@@ -58,10 +58,10 @@ HoldoutSearch(
 - **`best_index_`** is the best trial's position in `cv_results_`, such as
   `search.cv_results_["steps"][search.best_index_]`.
 - **Following a long search:** by default, `fit` prints where things are stored, a few lines
-  as Ray and MLflow start, and then nothing until it ends, except for trials that fail.
-  `verbose=1` shows each trial as it starts and ends. In a notebook, or through Ray Client
-  (`ray://`), Ray shows only a status table for 1. Or look at the session in MLflow, where each
-  trial appears when it ends.
+  as Ray and MLflow start, and then only trials that fail and what your model prints itself.
+  LightGBM is quiet with `verbose=-1` on the model. `verbose=1` on the search shows each trial as
+  it starts and ends, or in a notebook only a status table. Or look at the session in MLflow,
+  where each trial appears when it ends.
 - **Threads:** a model whose `n_jobs` is unset uses the CPUs its trial reserved, so one
   by default. That includes the final fit on all rows. Reserve more with
   `resources_per_trial={"cpu": 4}`.

@@ -288,7 +288,7 @@ It changed nothing in `src/`. What a later change needs to know:
 
 What the quick starts showed to be awkward, built before 0.1.0 was published. What a later change needs to know:
 
-- **`verbose` is Ray's level.** Ray prints trials that fail at every level. In a notebook and through Ray Client it
+- **`verbose` is Ray's level.** Ray prints trials that fail at every level. In a notebook it
   uses an older display, where the levels mean something else. Tests that look for Ray's lines need `verbose=1`.
 - **`find_sessions(estimator=...)`** compares `_recording.model_type` with the tag `rehone.model_type`. Change how one
   is written, and earlier sessions are no longer found.

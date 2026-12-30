@@ -21,8 +21,9 @@ It is passed on as `RunConfig(verbose=int(...))`, and must be a `numbers.Integra
 name is also sklearn's. `fit` checks it with the other numbers, before Ray starts. Ray itself fails on `1.0` and
 `np.int64(1)`, and only once the session is recorded: hence the check of the type, and the `int`.
 
-At 0, Ray still reports a trial that fails. In a notebook, through Ray Client (`ray://`) or with
-`RAY_AIR_NEW_OUTPUT=0` it uses its older display, where 1 shows only a status table. The API page says both.
+At 0, Ray still reports a trial that fails. In a notebook, or with
+`RAY_AIR_NEW_OUTPUT=0`, it uses its older display, where 1 shows only a status table. The API page says so for
+failed trials and notebooks.
 
 - *A dict of arguments for `RunConfig`:* would open settings that rehone relies on, such as callbacks and storage.
 - *A field of `RayConfig`:* that says where a search runs, and most users never make one.

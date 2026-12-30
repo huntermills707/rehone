@@ -154,18 +154,19 @@ def test_best_index_of_equal_trials_is_the_first():
 
 def test_quiet_by_default(capfd):
     scripted(n_trials=2)
-    output = "".join(capfd.readouterr())
+    output = capfd.readouterr().out  # warnings of a slow Ray go to stderr
     assert "Ray storage path: " in output
     assert "trial_" not in output  # Ray's name of every trial
     assert "Trial status" not in output
 
 
-@pytest.mark.parametrize("verbose", [1, np.int64(2)])
+@pytest.mark.parametrize("verbose", [np.int64(1), 2])
 def test_progress_on_request(verbose, capfd):
     scripted(n_trials=2, verbose=verbose)
     output = capfd.readouterr().out
     assert len(re.findall(r"trial_\w+ started", output)) == 2
     assert len(re.findall(r"trial_\w+ completed", output)) == 2
+    assert ("finished iteration" in output) == (verbose == 2)
 
 
 def test_all_trials_fail():
