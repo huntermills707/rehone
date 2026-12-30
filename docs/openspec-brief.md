@@ -1,7 +1,7 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 to 7 are built, and no
-further one is planned. What is left before the first release is at the end.
+Input for planning rehone in a new session. Changes 1 to 8 are built, and no
+further one is planned. How to release is at the end.
 
 ## What we are building
 
@@ -43,6 +43,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 | 5 | `add-epoch-training` | skorch nets train epoch by epoch, and tests that need a GPU |
 | 6 | `add-benchmark` | When searching again is worth it, against training the first config again |
 | 7 | `add-docs-site` | Four quick starts that are tested as a user runs them, and a site |
+| 8 | `prepare-release` | CI, a release workflow, package metadata, pages for users and the checks for 0.1.0 |
 
 The public API these changes build towards is in [api.md](api.md).
 
@@ -258,7 +259,7 @@ change needs to know:
 
 ## Change 7: `add-docs-site`
 
-Part of the way to the first release, next to `prepare-release`. It changed nothing in `src/`. What a later
+Part of the way to the first release, built between groups 3 and 4 of `prepare-release`. It changed nothing in `src/`. What a later
 change needs to know:
 
 - **Each text and example exists once.** The pages in `docs/quickstarts/` include the scripts from `examples/`, and
@@ -270,8 +271,25 @@ change needs to know:
   `main`, but only once the repository is public.
 - **What was awkward to use** is in the [backlog](backlog.md).
 
-## Before the first release
+## Change 8: `prepare-release`
 
-- Run the whole suite and the GPU tests on a computer with two GPUs (see change 5).
-- Support more than one Ray minor version (see the design notes).
-- Consider the test with several machines in [backlog.md](backlog.md), which also holds other possible improvements.
+It changed nothing in `src/`. What a later change needs to know:
+
+- **CI** runs the CPU tests on Python 3.11 and 3.14 with the locked versions, and on 3.11 with the lowest allowed ones,
+  Ray 2.55.0 among them. The slowest job takes about 40 of its 60 minutes.
+- **A green run can have tested little,** as tests skip when a library is missing. In the job `test`, only the GPU
+  tests may be skipped.
+- **Links in `README.md` are full addresses,** as PyPI shows it alone. `tests/test_docs.py` checks them.
+- **The source distribution lists what goes in,** so a new file at the top is left out until `pyproject.toml` names it.
+- **The workflows name a uv version** that the pinned `setup-uv` has a checksum for. Raise both together.
+
+## Before every release
+
+1. Update the lock file (`uv lock --upgrade`), and set the version and `CHANGELOG.md`.
+2. Run the whole suite and the GPU tests on a computer with two GPUs (see change 5).
+3. Install the wheel in a new environment outside the repository, with a Python that Ray has wheels for, and run a
+   quick start there.
+4. Wait for CI on that commit, then tag it `v` and the version. `release.yml` publishes it to PyPI.
+
+The first release needs more, such as making the repository public: see "Workflow follow-up" in
+`openspec/changes/archive/2026-12-29-prepare-release/tasks.md`. Possible improvements are in the [backlog](backlog.md).

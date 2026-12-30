@@ -22,11 +22,11 @@
 
 Start after the change `add-docs-site`, which adds examples and a site.
 
-- [ ] 4.1 Build the wheel. **Stop and ask the user** to use it in a project of their own: `fresh`, then `warm` or `greedy` on newer data, then `challenger`. The API is cheapest to change now. Go on when they say so
-- [ ] 4.2 Update the lock file and set the version to 0.1.0. Verify that CI passes on that commit
-- [ ] 4.3 Run the whole suite and `tests/test_gpu.py` on the computer with two GPUs, on that commit. Verify that all pass and that no GPU test was skipped. Remove afterwards what the runs left there
-- [ ] 4.4 Build the wheel again, as the one of 4.1 has the old version. Install it and LightGBM in a new environment outside the repository, and run `examples/monthly_retraining.py` there. Verify that it finishes, and that `find_sessions`, called from the same folder, lists its sessions
-- [ ] 4.5 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: this change built, several Ray versions supported, the test with several machines after 0.1.0. Verify that `git diff` shows no change in `src/` since `c785410`
+- [x] 4.1 Build the wheel. **Stop and ask the user** to use it in a project of their own: `fresh`, then `warm` or `greedy` on newer data, then `challenger`. The API is cheapest to change now. Go on when they say so
+- [x] 4.2 Update the lock file and set the version to 0.1.0. Verify that CI passes on that commit
+- [x] 4.3 Run the whole suite and `tests/test_gpu.py` on the computer with two GPUs, on that commit. Verify that all pass and that no GPU test was skipped. Remove afterwards what the runs left there
+- [x] 4.4 Build the wheel again, as the one of 4.1 has the old version. Install it and LightGBM in a new environment outside the repository, and run `examples/monthly_retraining.py` there. Verify that it finishes, and that `find_sessions`, called from the same folder, lists its sessions
+- [x] 4.5 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: this change built, several Ray versions supported, the test with several machines after 0.1.0. Verify that `git diff` shows no change in `src/` since `c785410`
 
 ## Workflow follow-up
 
@@ -36,7 +36,8 @@ For the user, in this order. If `src/`, `tests/` or a dependency changes on the 
 - Decide whether the history may be public as it is, with your email address in every commit. Changing that later is much harder.
 - Make the repository public, and publish the site (see `add-docs-site`).
 - On TestPyPI, register `release.yml` as a pending trusted publisher with the environment `testpypi`.
-- Rehearse: on a branch that only sets the version to `0.1.0.dev1`, start `release.yml` by hand. Then install it in a new environment, with the dependencies from PyPI, as the `numpy` on TestPyPI is too old. Afterwards delete the branch:
+- Rehearse: on a branch that only sets the version to `0.1.0.dev1`, start `release.yml` by hand. Then install it in a new environment, with the dependencies from PyPI, as the `numpy` on TestPyPI is too old. Use Python 3.14, as Ray has no wheels for 3.15 yet. Afterwards delete the branch:
+  - `uv venv -p 3.14`
   - `uv pip install -r pyproject.toml lightgbm`
   - `uv pip install --no-deps --default-index https://test.pypi.org/simple/ rehone==0.1.0.dev1`
   - `python <repository>/examples/monthly_retraining.py`, from an empty folder, as it writes `mlflow.db` there

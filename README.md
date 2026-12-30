@@ -14,7 +14,8 @@ follows scikit-learn. Ray Tune runs the trials, Optuna picks the configs and MLf
 pip install rehone lightgbm
 ```
 
-LightGBM is only there for the first example. rehone needs Python 3.11 or newer.
+LightGBM is only there for the first example. rehone needs Python 3.11 to 3.14, as Ray
+doesn't support 3.15 yet.
 
 **[Quick starts and documentation](https://huntermills707.github.io/rehone/):** complete scripts to copy, and the API.
 

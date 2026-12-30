@@ -87,8 +87,8 @@ For scale: the template's `src` holds about 4,300 lines of code without comments
 docstrings. Seeds and space are about 370 of them, promotion about 450. A
 first version might be 1,000 to 2,000 lines (a guess).
 
-**Decided:** Python 3.11 and later; no model library is a dependency. Before
-publishing, also support more than one Ray minor version.
+**Decided:** Python 3.11 and later; no model library is a dependency. Ray 2.55
+and later: CI runs the suite with the lowest allowed versions and with the locked ones.
 
 ## API
 
