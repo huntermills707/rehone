@@ -62,6 +62,10 @@ def test_a_good_search_gets_as_far_as_ray():
     ({"reduction_factor": 2.5}, "reduction_factor .*2.5"),
     ({"random_state": np.random.RandomState(0)}, "random_state"),
     ({"random_state": -1}, "random_state .*-1"),
+    ({"verbose": -1}, "verbose .*-1"),
+    ({"verbose": 3}, "verbose .*3"),
+    ({"verbose": 1.0}, "verbose .*1.0"),
+    ({"verbose": None}, "verbose .*None"),
     ({"validation": 1.5}, "validation .*1.5"),
     ({"validation": KFold(5)}, "exactly one split"),
     ({"validation": PredefinedSplit(np.zeros(40))}, "no training rows"),
@@ -78,6 +82,11 @@ def test_a_good_search_gets_as_far_as_ray():
 def test_errors(options, message):
     with pytest.raises(ValueError, match=message):
         search(**options).fit(X, Y)
+
+
+def test_verbose_of_a_cross_validated_search():
+    with pytest.raises(ValueError, match="verbose .*3"):
+        CVSearch(Scripted(), SPACE, verbose=3).fit(X, Y)
 
 
 def test_groups():

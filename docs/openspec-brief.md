@@ -1,6 +1,6 @@
 # OpenSpec brief
 
-Input for planning rehone in a new session. Changes 1 to 8 are built, and no
+Input for planning rehone in a new session. Changes 1 to 9 are built, and no
 further one is planned. How to release is at the end.
 
 ## What we are building
@@ -44,6 +44,7 @@ code and 32 constructor parameters. Avoiding that growth is a goal.
 | 6 | `add-benchmark` | When searching again is worth it, against training the first config again |
 | 7 | `add-docs-site` | Four quick starts that are tested as a user runs them, and a site |
 | 8 | `prepare-release` | CI, a release workflow, package metadata, pages for users and the checks for 0.1.0 |
+| 9 | `smooth-first-use` | Quiet searches, `best_index_`, and `find_sessions` by type of model |
 
 The public API these changes build towards is in [api.md](api.md).
 
@@ -269,7 +270,7 @@ change needs to know:
   menu of `docs/index.md`, or in `exclude_patterns` of `docs/conf.py` if it is internal.
 - **Build the site** with `uv run --only-group docs sphinx-build -W docs docs/_build`. `docs.yml` publishes it from
   `main`, but only once the repository is public.
-- **What was awkward to use** is in the [backlog](backlog.md).
+- **What was awkward to use** led to change 9.
 
 ## Change 8: `prepare-release`
 
@@ -282,6 +283,15 @@ It changed nothing in `src/`. What a later change needs to know:
 - **Links in `README.md` are full addresses,** as PyPI shows it alone. `tests/test_docs.py` checks them.
 - **The source distribution lists what goes in,** so a new file at the top is left out until `pyproject.toml` names it.
 - **The workflows name a uv version** that the pinned `setup-uv` has a checksum for. Raise both together.
+
+## Change 9: `smooth-first-use`
+
+What the quick starts showed to be awkward, built before 0.1.0 was published. What a later change needs to know:
+
+- **`verbose` is Ray's level.** Ray prints trials that fail at every level. In a notebook and through Ray Client it
+  uses an older display, where the levels mean something else. Tests that look for Ray's lines need `verbose=1`.
+- **`find_sessions(estimator=...)`** compares `_recording.model_type` with the tag `rehone.model_type`. Change how one
+  is written, and earlier sessions are no longer found.
 
 ## Before every release
 

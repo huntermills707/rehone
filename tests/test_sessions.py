@@ -10,6 +10,10 @@ import pytest
 from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 from optuna.distributions import FloatDistribution as Float
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
 from rehone import MLflowConfig, _locations, _recording, find_sessions
 from rehone._seeds import read_parents
@@ -119,8 +123,42 @@ def test_many_sessions(store, monkeypatch):
     assert len(pages) == 3
 
 
+def test_by_model(store):
+    """Whatever its settings are."""
+    forest = "sklearn.ensemble._forest.RandomForestClassifier"
+    a, _, b = (record("prod", **{"rehone.model_type": forest}), record("prod"),
+               record("sample", **{"rehone.model_type": forest}))
+    model = RandomForestClassifier(7)
+    assert find_sessions(estimator=model) == [b, a]
+    assert find_sessions(data_label="prod", estimator=model) == [a]
+    assert find_sessions(estimator=LogisticRegression()) == []
+
+
+def test_by_pipeline(store):
+    def pipeline(name="model", model=LogisticRegression()):
+        return Pipeline([("scale", StandardScaler()),
+                         (name, model)])
+
+    run_id = record(**{
+        "rehone.model_type": _recording.model_type(pipeline())})
+    record(**{"rehone.model_type": _recording.model_type(LogisticRegression())})
+    assert find_sessions(estimator=pipeline(
+        model=LogisticRegression(C=2))) == [run_id]
+    assert find_sessions(estimator=pipeline("other")) == []
+    assert find_sessions(estimator=pipeline(
+        model=RandomForestClassifier())) == []
+
+
+@pytest.mark.parametrize("estimator", [
+    LogisticRegression, Pipeline, "LogisticRegression"])
+def test_not_a_model(estimator, store):
+    with pytest.raises(ValueError, match="estimator must be a model"):
+        find_sessions(estimator=estimator)
+
+
 def test_does_not_import_ray(store):
-    code = ("import sys, rehone; rehone.find_sessions(); "
+    code = ("import sys, rehone; from sklearn.svm import SVC; "
+            "rehone.find_sessions(estimator=SVC()); "
             "sys.exit('ray' in sys.modules)")
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
 

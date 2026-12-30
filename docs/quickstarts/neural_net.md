@@ -34,6 +34,9 @@ The script to run:
 
 ## With your own data
 
+A net needs more settings than other models, and most are in the script above: its module in a file of its own,
+float32 data, `train_split=None`, a lower `grace_period` and an older torch.
+
 - **Convert it:** `X` to a float32 array, not a DataFrame, and `y` to whole numbers from 0 (int64).
 - **More than two classes:** change the 2 in `my_nets.py` to their number.
 - **Set `grace_period` lower than `max_epochs`.** The default of 10 is also skorch's number of epochs, and then

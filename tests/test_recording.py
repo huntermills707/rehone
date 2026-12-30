@@ -198,8 +198,14 @@ def test_recorded_while_other_trials_run(monkeypatch):
     assert seen == [1, 2, 3, 4]
 
 
+def test_verbose_is_not_recorded():
+    run = MlflowClient().get_run(fit(verbose=1).run_id_)
+    assert "n_trials" in run.data.params
+    assert "verbose" not in run.data.params
+
+
 def test_locations_are_printed_first(capsys):
-    fit(n_trials=1)
+    fit(n_trials=1, verbose=1)
     output = capsys.readouterr().out
     lines = output.splitlines()
     names = ["MLflow server: sqlite", "Experiment: Default", "Artifact loc",
