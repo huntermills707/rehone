@@ -18,9 +18,9 @@ Start after groups 1 to 3 of `prepare-release`, and finish before its group 4.
 
 ## 3. CI and package
 
-- [ ] 3.1 Add the site's build to `ci.yml`, and `docs.yml` for publishing (D5). Verify on a pull request that the build passes and that a broken link between pages fails it. Verify after merging that `docs.yml` builds the site and skips publishing, as the repository is private
+- [x] 3.1 Add the site's build to `ci.yml`, and `docs.yml` for publishing (D5). Verify on a pull request that the build passes and that a broken link between pages fails it. Verify after merging that `docs.yml` builds the site and skips publishing, as the repository is private
 - [x] 3.2 Add the link to the site to `README.md` and `pyproject.toml`, and the quick starts to `CHANGELOG.md`. Verify that `twine check --strict` passes
-- [ ] 3.3 Add this change to `docs/openspec-brief.md`. Verify that the full suite passes in CI and that `git diff` shows no change in `src/` since `c785410`
+- [x] 3.3 Add this change to `docs/openspec-brief.md`. Verify that the full suite passes in CI and that `git diff` shows no change in `src/` since `c785410`
 
 ## Workflow follow-up
 
