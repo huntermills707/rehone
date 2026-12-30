@@ -4,10 +4,10 @@ Start after groups 1 to 3 of `prepare-release`, and finish before its group 4.
 
 ## 1. Quick starts
 
-- [ ] 1.1 Add `tests/test_examples.py` (D3) and `examples/monthly_retraining.py` (D2). Verify that the test passes, that it fails if the script raises an error, and that `greedy` retrains at least two configs
-- [ ] 1.2 Add `examples/small_data.py` and its test. Verify that it prints the spread between folds
-- [ ] 1.3 Add `examples/neural_net.py` and `examples/my_nets.py`, and their test. Verify that it passes with the group `nets` installed, and that the test is skipped without it
-- [ ] 1.4 Add `examples/your_own_library.py` and its test. Verify that `check_steps` reports matching predictions and steps
+- [x] 1.1 Add `tests/test_examples.py` (D3) and `examples/monthly_retraining.py` (D2). Verify that the test passes, that it fails if the script raises an error, and that `greedy` retrains at least two configs
+- [x] 1.2 Add `examples/small_data.py` and its test. Verify that it prints the spread between folds
+- [x] 1.3 Add `examples/neural_net.py` and `examples/my_nets.py`, and their test. Verify that it passes with the group `nets` installed, and that the test is skipped without it
+- [x] 1.4 Add `examples/your_own_library.py` and its test. Verify that `check_steps` reports matching predictions and steps
 - [ ] 1.5 Time every script on the laptop with nothing next to it. Verify that each takes at most about 30 seconds. **Tell the user** which parts of the API were awkward to use, before going on
 
 ## 2. Site
