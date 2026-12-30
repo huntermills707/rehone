@@ -1,6 +1,6 @@
 [project]
 name = "rehone"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Repeated hyperparameter search for models that are retrained as their data changes"
 readme = "README.md"
 license = "MIT"

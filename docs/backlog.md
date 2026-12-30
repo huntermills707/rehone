@@ -42,7 +42,7 @@ staying small is a requirement.
   are Ray's job: rehone hands Ray a job, and connects to MLflow and storage.
 - **Idea:** run a search on a cluster of two machines, with the storage on S3 and a net whose
   module is in a wheel.
-- **Do it when:** consider it before the first release.
+- **Do it when:** someone uses rehone on such a cluster. Decided for 0.1.0: not tested, and `README.md` says so.
 
 ## Compare rehone versions on a remote cluster
 

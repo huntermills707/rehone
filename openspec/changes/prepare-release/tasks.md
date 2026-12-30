@@ -26,7 +26,7 @@ Start after the change `add-docs-site`, which adds examples and a site.
 - [ ] 4.2 Update the lock file and set the version to 0.1.0. Verify that CI passes on that commit
 - [ ] 4.3 Run the whole suite and `tests/test_gpu.py` on the computer with two GPUs, on that commit. Verify that all pass and that no GPU test was skipped. Remove afterwards what the runs left there
 - [ ] 4.4 Build the wheel again, as the one of 4.1 has the old version. Install it and LightGBM in a new environment outside the repository, and run `examples/monthly_retraining.py` there. Verify that it finishes, and that `find_sessions`, called from the same folder, lists its sessions
-- [ ] 4.5 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: this change built, several Ray versions supported, the test with several machines after 0.1.0. Verify that `git diff` shows no change in `src/` since `c785410`
+- [x] 4.5 Update `docs/openspec-brief.md`, `docs/design-notes.md` and `docs/backlog.md`: this change built, several Ray versions supported, the test with several machines after 0.1.0. Verify that `git diff` shows no change in `src/` since `c785410`
 
 ## Workflow follow-up
 
