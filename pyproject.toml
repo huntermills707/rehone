@@ -34,6 +34,12 @@ Issues = "https://github.com/huntermills707/rehone/issues"
 
 [dependency-groups]
 dev = ["pytest"]
+# For the site. The current Sphinx needs Python 3.13.
+docs = [
+    "furo",
+    "myst-parser",
+    "sphinx",
+]
 # Libraries the tests train but the package never imports.
 integrations = [
     "imbalanced-learn",

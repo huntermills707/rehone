@@ -8,13 +8,13 @@ Start after groups 1 to 3 of `prepare-release`, and finish before its group 4.
 - [x] 1.2 Add `examples/small_data.py` and its test. Verify that it prints the spread between folds
 - [x] 1.3 Add `examples/neural_net.py` and `examples/my_nets.py`, and their test. Verify that it passes with the group `nets` installed, and that the test is skipped without it
 - [x] 1.4 Add `examples/your_own_library.py` and its test. Verify that `check_steps` reports matching predictions and steps
-- [ ] 1.5 Time every script on the laptop with nothing next to it. Verify that each takes at most about 30 seconds. **Tell the user** which parts of the API were awkward to use, before going on
+- [x] 1.5 Time every script on the laptop with nothing next to it. Verify that each takes at most about 30 seconds. **Tell the user** which parts of the API were awkward to use, before going on
 
 ## 2. Site
 
-- [ ] 2.1 Add the group `docs`, `docs/conf.py` and the pages "Home", "Which mode?", "API" and "Benchmark" (D4). Verify that `sphinx-build -W` succeeds, and that no internal page is in the output
-- [ ] 2.2 Add a page for every quick start, and the test that every script except `my_nets.py` has a page and a test. Verify that the test fails for a script without a page
-- [ ] 2.3 Look at every page in a browser, in light and dark and at a phone's width. Verify that tables and code are readable and that links work. **Agree on the text of the home page with the user**
+- [x] 2.1 Add the group `docs`, `docs/conf.py` and the pages "Home", "Which mode?", "API" and "Benchmark" (D4). Verify that `sphinx-build -W` succeeds, and that no internal page is in the output
+- [x] 2.2 Add a page for every quick start, and the test that every script except `my_nets.py` has a page and a test. Verify that the test fails for a script without a page
+- [x] 2.3 Look at every page in a browser, in light and dark and at a phone's width. Verify that tables and code are readable and that links work. **Agree on the text of the home page with the user**
 
 ## 3. CI and package
 

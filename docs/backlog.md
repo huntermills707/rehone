@@ -88,3 +88,25 @@ staying small is a requirement.
 - **Idea:** train each fold as a Ray task with a trial's resources. The API stays the same.
 - **Do it when:** few configs with slow models and many folds, such as leave-one-group-out,
   leave a cluster idle.
+
+## Smooth out what the quick starts showed
+
+Writing the scripts in `examples/` showed these awkward parts. The scripts work around or explain
+all but the first:
+
+- **Ray's output buries the result.** A script prints 270 to 600 lines, and rehone has no setting for
+  that. Idea: a parameter that is passed on to the `verbose` of Ray's `RunConfig`.
+- **The best trial is hard to look up.** `rank_test_score.argmin()` picks a failed trial if there is
+  one, as its rank is NaN. Idea: `best_index_`, as in sklearn.
+- **`cv_results_["steps"]` holds decimals,** as unknown steps are NaN. So epochs print as `30.0`.
+- **A default first search leaves little to reuse,** as most trials are pruned. You have to set
+  `enable_pruning=False` one month ahead, or name several parents.
+- **`find_sessions()` lists the searches for every model** in the experiment, unless each has a
+  `data_label`. Idea: show it earlier in the documentation, or filter by type of model.
+- **A `warm` search with fewer than 10 trials tries only random new configs,** as `n_startup_trials`
+  is 10 and also counts the reused ones.
+- **A neural net needs several settings at once:** its module in a file of its own, float32 data,
+  `train_split=None`, a lower `grace_period` and an older torch.
+
+**Do it when:** another change to `src/` needs a new run of the benchmark anyway, or users trip over
+one of them.

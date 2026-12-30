@@ -67,3 +67,13 @@ def test_your_own_library(run):
     assert len(rounds) == 12
     assert min(map(int, rounds)) < 60  # some were stopped early
     assert "\nR² on the rows held back: 0." in output
+
+
+def test_every_script_has_a_page_and_a_test():
+    scripts = {path.stem for path in EXAMPLES.glob("*.py")} - {"my_nets"}
+    pages = EXAMPLES.parent / "docs/quickstarts"
+    assert {page.stem for page in pages.glob("*.md")} == scripts
+    for script in scripts:
+        assert (f"```{{literalinclude}} ../../examples/{script}.py\n"
+                in (pages / f"{script}.md").read_text())
+        assert f'run("{script}.py")' in Path(__file__).read_text()
