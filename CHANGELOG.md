@@ -2,7 +2,7 @@
 
 The API may change before version 1.0. Such changes are listed here.
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-30)
 
 The first release: repeated hyperparameter search for models that are retrained as their data changes.
 

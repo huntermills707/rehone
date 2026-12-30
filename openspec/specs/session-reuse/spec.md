@@ -210,7 +210,7 @@ trial runs and before a session is recorded.
 - **THEN** an error gives the reason, and no fresh search runs instead
 
 ### Requirement: Finding sessions
-The system SHALL provide `find_sessions(mlflow_config=None, data_label=None)`. It SHALL
+The system SHALL provide `find_sessions(mlflow_config=None, data_label=None, estimator=None)`. It SHALL
 return the run IDs of the finished sessions in the experiment a search with that config
 would record to, newest first. With `data_label`, only sessions with that label SHALL be
 listed. It SHALL create no run, not create the experiment it looks for, and start no
@@ -251,3 +251,23 @@ both, also together, without a warning about it. `find_sessions` SHALL list both
 #### Scenario: Both kinds together
 - **WHEN** a cross-validated search names one parent of each class
 - **THEN** the best config of the first one listed goes first, then the best of the other
+
+### Requirement: Finding sessions of one model
+`find_sessions` SHALL take `estimator`, last and by default None. With it, only sessions that searched the same type of
+model SHALL be listed; for a pipeline, the same stages by name and type. Settings of the model SHALL NOT matter.
+
+#### Scenario: By model
+- **WHEN** the experiment holds sessions of a LightGBM model and of a random forest, and `estimator` is a LightGBM model with other settings
+- **THEN** only the LightGBM sessions are listed, the newest first
+
+#### Scenario: By pipeline
+- **WHEN** `estimator` is a pipeline, and the experiment also holds sessions of its last stage alone
+- **THEN** only sessions of a pipeline with the same stage names and types are listed
+
+#### Scenario: By model and label
+- **WHEN** both `estimator` and `data_label` are given
+- **THEN** only sessions that match both are listed
+
+#### Scenario: Not a model
+- **WHEN** `estimator` is a class, such as `LGBMClassifier` without parentheses, or a text
+- **THEN** an error says that a model is needed, instead of an empty list
