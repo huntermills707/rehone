@@ -58,7 +58,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
 # Hatchling adds pyproject.toml, README.md and LICENSE itself.
-only-include = ["src"]
+only-include = ["src", "CHANGELOG.md"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

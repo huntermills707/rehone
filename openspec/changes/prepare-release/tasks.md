@@ -7,10 +7,10 @@
 
 ## 2. Pages for users
 
-- [ ] 2.1 Rewrite the start of `README.md`: what it is for, `pip install rehone`, with `lightgbm` for the first example, what the benchmark found (D6), and what is untested (a cluster of several machines, macOS, Windows). Remove "Status: early". Verify every number against `benchmarks/README.md`. **Agree on the wording with the user**
-- [ ] 2.2 Make the links in `README.md` full addresses, and add the test of D4. In "Which mode?", replace "as below" with a link to "Comparing with an incumbent", as the site will show that section alone. Verify that the test fails for a relative link, a missing file and a missing heading
-- [ ] 2.3 Remove the notes for developers from the start of `docs/api.md`, including the column "Added by". Verify that `tests/test_docs.py` passes
-- [ ] 2.4 Add `CHANGELOG.md` with 0.1.0: what is in it, and that the API may change before 1.0. Add it to the source distribution. Verify that it is in there, and that every name in `rehone.__all__` and `challenger` is mentioned
+- [x] 2.1 Rewrite the start of `README.md`: what it is for, `pip install rehone`, with `lightgbm` for the first example, what the benchmark found (D6), and what is untested (a cluster of several machines, macOS, Windows). Remove "Status: early". Verify every number against `benchmarks/README.md`. **Agree on the wording with the user**
+- [x] 2.2 Make the links in `README.md` full addresses, and add the test of D4. In "Which mode?", replace "as below" with a link to "Comparing with an incumbent", as the site will show that section alone. Verify that the test fails for a relative link, a missing file and a missing heading
+- [x] 2.3 Remove the notes for developers from the start of `docs/api.md`, including the column "Added by". Verify that `tests/test_docs.py` passes
+- [x] 2.4 Add `CHANGELOG.md` with 0.1.0: what is in it, and that the API may change before 1.0. Add it to the source distribution. Verify that it is in there, and that every name in `rehone.__all__` and `challenger` is mentioned
 
 ## 3. CI and release workflow
 

@@ -242,6 +242,28 @@ def test_readme_small_data(names):
     assert (names["search"].cv_results_["std_test_score"] >= 0).all()
 
 
+def test_readme_links():
+    """PyPI shows README.md alone, so its links must be full addresses."""
+    def prose(file):
+        return re.sub(r"^```.*?^```", "", file.read_text(), flags=re.M | re.S)
+
+    # [text](link), [text]: link and HTML
+    links = re.findall(r"""(?:\]\(|^\[.+\]: *|(?:href|src)=")([^)"\s]*)""",
+                       prose(ROOT / "README.md"), re.M)
+    assert [link for link in links if not link.startswith("https://")] == []
+    here = "https://github.com/huntermills707/rehone/blob/"
+    ours = [link for link in links if link.startswith(here)]
+    assert ours
+    for link in ours:
+        path, _, anchor = link.removeprefix(here + "main/").partition("#")
+        assert (ROOT / path).is_file(), link
+        headings = re.findall(r"^#+ (.+)$", prose(ROOT / path), re.M)
+        # As GitHub makes them
+        anchors = [re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+                   for heading in headings]
+        assert not anchor or anchor in anchors, link
+
+
 def test_tables_are_read():
     assert (len(TABLE), len(FOLDS)) == (6, 6)
 
