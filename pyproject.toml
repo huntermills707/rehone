@@ -5,14 +5,32 @@ description = "Repeated hyperparameter search for models that are retrained as t
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Hunter Mills" }]
 requires-python = ">=3.11"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "mlflow>=3.9",
-    "numpy",
+    "numpy>=1.26",
     "optuna>=4.6",
     "ray[tune]>=2.55",
     "scikit-learn>=1.6",
 ]
+
+[project.urls]
+Repository = "https://github.com/huntermills707/rehone"
+Documentation = "https://github.com/huntermills707/rehone/blob/main/docs/api.md"
+Issues = "https://github.com/huntermills707/rehone/issues"
 
 [dependency-groups]
 dev = ["pytest"]
@@ -28,13 +46,19 @@ nets = [
     "skorch",
     "torch<2.16",
 ]
+# For the S3 tests in tests/test_remote.py.
+remote = [
+    "boto3",
+    "moto[server]",
+]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/benchmarks"]
+# Hatchling adds pyproject.toml, README.md and LICENSE itself.
+only-include = ["src"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

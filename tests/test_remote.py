@@ -1,7 +1,7 @@
 """A separate Ray cluster and MLflow server, with S3-style storage.
 
-The S3 tests need boto3 and moto, which are not in the test groups:
-`uv run --with boto3 --with "moto[server]" pytest tests/test_remote.py`
+The S3 tests need the group `remote`, and those that retrain `integrations`:
+`uv run --group remote --group integrations pytest tests/test_remote.py`
 """
 
 import json

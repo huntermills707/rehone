@@ -35,7 +35,7 @@ See `proposal.md` for the reasons. What shapes the approach:
 - **boto3 and moto become a group, `remote`.** They are passed by hand with `--with` today, which CI and people
   would both have to remember.
 - **`lowest` installs in two steps:** `uv pip install --resolution lowest-direct -r pyproject.toml`, then the package
-  with `--no-deps`. Installing the package in one step makes its dependencies indirect, and uv then takes their
+  with `--no-deps`. Installing the built wheel in one step makes its dependencies indirect, and uv then takes their
   newest versions. pytest is installed separately, or it would be the lowest one too.
 - **Each job prints its versions and skipped tests** (`-rs`). In `test`, only the GPU tests may be skipped.
 - **Each job runs pytest once, without parallel groups,** as GitHub's machines have few cores. It gets a time limit of

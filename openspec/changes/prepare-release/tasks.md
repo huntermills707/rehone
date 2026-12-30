@@ -2,8 +2,8 @@
 
 ## 1. Package
 
-- [ ] 1.1 Add author (name only), URLs and classifiers to `pyproject.toml`, and list what goes into the source distribution (D3). Verify that `uvx twine check --strict` passes, and that the archive holds only `src/`, `pyproject.toml`, `README.md`, `LICENSE` and what the build adds, such as `PKG-INFO`
-- [ ] 1.2 Set `numpy>=1.26` (D2) and add the group `remote` (D1), with the new instructions in `tests/test_remote.py`. Verify that the full suite passes on Python 3.11 with the lowest allowed versions, installed as in D1
+- [x] 1.1 Add author (name only), URLs and classifiers to `pyproject.toml`, and list what goes into the source distribution (D3). Verify that `uvx twine check --strict` passes, and that the archive holds only `src/`, `pyproject.toml`, `README.md`, `LICENSE` and what the build adds, such as `PKG-INFO`
+- [x] 1.2 Set `numpy>=1.26` (D2) and add the group `remote` (D1), with the new instructions in `tests/test_remote.py`. Verify that the full suite passes on Python 3.11 with the lowest allowed versions, installed as in D1
 
 ## 2. Pages for users
 
