@@ -1,17 +1,22 @@
 # rehone
 
-rehone searches hyperparameters for models that you retrain as their data changes. Instead of
-starting from nothing every time, a search can start from the best configs of earlier ones:
+rehone searches hyperparameters for small and medium models that you retrain as new data comes in.
+Instead of starting from nothing every time, a search can start from the best configs of earlier ones:
 
 - **`fresh`:** a new search
 - **`warm`:** retrain the best earlier configs on today's data, then search on
 - **`greedy`:** retrain only the best earlier configs
 
-Models are always trained from scratch. What is reused are their hyperparameters.
-
 Afterwards, `challenger` compares the new model with the one it would replace. The interface follows
 scikit-learn. Ray Tune runs the trials, Optuna picks the configs and MLflow records them, all on your
 machine unless you say otherwise.
+
+## When to use it
+
+```{include} ../README.md
+:start-after: "## When to use it"
+:end-before: "## What to expect"
+```
 
 ## Install
 
