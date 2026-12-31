@@ -32,8 +32,9 @@ It fits well when:
 
 - **You train the same kind of model again and again,** such as LightGBM, XGBoost, an sklearn
   pipeline or a small PyTorch net.
-- **The data and the model fit into one worker.** A worker trains one config, on one machine, with
-  all of its training rows in memory.
+- **The data and the model fit into one worker.** Think laptop or desktop scale: as a rule of thumb,
+  up to a few million rows. A worker trains one config, on one machine, with all of its training
+  rows in memory.
 - **Training once is quick enough to repeat.** A search trains dozens of configs.
 
 **Few big workers or many small ones?** Ray runs the trials side by side, and you choose how to
