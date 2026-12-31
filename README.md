@@ -1,7 +1,8 @@
 # rehone
 
-Hyperparameter search for models that you retrain as their data changes. Instead of
-starting from nothing every time, a search can start from the best configs of earlier ones:
+Hyperparameter search for small and medium models that you retrain as new data comes in.
+Instead of starting from nothing every time, a search can start from the best configs of
+earlier ones:
 
 - `fresh`: a new search
 - `warm`: retrain the best earlier configs on today's data, then search on
@@ -18,6 +19,45 @@ LightGBM is only there for the first example. rehone needs Python 3.11 to 3.14, 
 doesn't support 3.15 yet.
 
 **[Quick starts and documentation](https://huntermills707.github.io/rehone/):** complete scripts to copy, and the API.
+
+## When to use it
+
+**rehone is for batch retraining.** Every so often, enough new data has come in to train again:
+a new month of sales, say, or a new batch of labels. Settings that worked last time are
+often still a good start, so rehone records what each search tried, and later searches
+train the best of those configs again on the newer data. Only the hyperparameters carry over: every
+model is trained from scratch.
+
+It fits well when:
+
+- **You train the same kind of model again and again,** such as LightGBM, XGBoost, an sklearn
+  pipeline or a small PyTorch net.
+- **The data and the model fit into one worker.** Think laptop or desktop scale: as a rule of thumb,
+  up to a few million rows. A worker trains one config, on one machine, with all of its training
+  rows in memory.
+- **Training once is quick enough to repeat.** A search trains dozens of configs.
+
+**Few big workers or many small ones?** Ray runs the trials side by side, and you choose how to
+split the machine. With 8 CPUs, for example:
+
+| Your task | Setting | Workers |
+|---|---|---|
+| Small data, quick models | `resources_per_trial={"cpu": 1}, max_concurrent_trials=8` | 8 with 1 CPU each |
+| Larger data, slower models | `resources_per_trial={"cpu": 4}, max_concurrent_trials=2` | 2 with 4 CPUs each |
+
+Each worker holds its own copy of its training rows, so fewer workers also need less memory.
+
+Use something else when:
+
+- **The data or the model is too big for one machine.** rehone doesn't split either one across
+  workers, so it's not for training large language models, for example.
+- **The model should learn from every new row,** or continue from its earlier weights. rehone
+  retrains in batches, from scratch.
+- **You will only search once.** `fresh` does that, but you gain little over using Optuna or Ray Tune
+  directly.
+
+If new data arrives but hardly differs from the old, training the same config again is often enough:
+see [Which mode?](https://huntermills707.github.io/rehone/which-mode.html).
 
 ## What to expect
 
